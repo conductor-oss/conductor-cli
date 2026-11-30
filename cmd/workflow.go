@@ -457,9 +457,6 @@ func registerWorkflow(data []byte, force bool) error {
 }
 
 func deleteWorkflowMetadata(cmd *cobra.Command, args []string) error {
-	return _deleteWorkflowMetadata(cmd, args)
-}
-func _deleteWorkflowMetadata(cmd *cobra.Command, args []string) error {
 	metadataClient := internal.GetMetadataClient()
 	if len(args) == 0 {
 		return deletePipedWorkflowMetadata(cmd)
@@ -487,7 +484,6 @@ func _deleteWorkflowMetadata(cmd *cobra.Command, args []string) error {
 	}
 
 	return cmd.Usage()
-
 }
 
 // parseJSONError provides helpful error messages for JSON parsing failures
