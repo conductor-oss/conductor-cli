@@ -136,10 +136,9 @@ jobs:
     concurrency:
       group: e2e-enterprise-shared-server
       cancel-in-progress: false
-    # Fork pull requests cannot access the Enterprise server secrets.
     if: >-
-      (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) &&
-      (github.event_name != 'workflow_dispatch' || inputs.run_enterprise)
+      github.event_name != 'workflow_dispatch' ||
+      inputs.run_enterprise
     steps:
     - uses: actions/checkout@v4
 
