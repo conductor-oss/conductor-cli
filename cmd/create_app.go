@@ -85,11 +85,11 @@ Without --server it asks for one, defaulting to Developer Edition
 (https://developer.orkescloud.com). The profile defaults to "developer" for
 Developer Edition, else the first label of the host (acme for
 acme.orkesconductor.com).`,
-	Example: `  # Developer Edition, application "default_app"
-  conductor create-app
+	Example: `  # Developer Edition, application "default_app" (the default --name)
+  conductor create-app --name default_app
 
   # Another server, saved as profile "acme"
-  conductor create-app --server https://acme.orkesconductor.com
+  conductor create-app --server https://acme.orkesconductor.com --name default_app
 
   # Name the application and the profile yourself, then use it
   conductor create-app --server https://acme.orkesconductor.com --name billing-agent --profile prod
@@ -107,6 +107,16 @@ const defaultAppName = "default_app"
 var appNamePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9 _.-]{0,63}$`)
 
 func validAppName(name string) bool { return appNamePattern.MatchString(name) }
+
+// applicationLine names the application create-app will use, printed on every
+// run before the browser opens. The --name hint is shown only when the user
+// didn't pick a name.
+func applicationLine(name string, chosen bool) string {
+	if chosen {
+		return fmt.Sprintf("Application: %s (reuses yours, or creates it)", name)
+	}
+	return fmt.Sprintf("Application: %s (reuses yours, or creates it; use --name <app> for another)", name)
+}
 
 // loginTarget is a server resolved from user input: the API base the profile
 // stores and the UI origin the browser opens.
@@ -635,6 +645,7 @@ func runCreateApp(cmd *cobra.Command, _ []string) error {
 	approveURL := target.UIOrigin + loginApprovePath + "?" + q.Encode()
 
 	fmt.Printf("Creating an access key for application %q on %s (profile %q).\n", createAppName, target.UIOrigin, profileName)
+	fmt.Println(applicationLine(createAppName, cmd.Flags().Changed("name")))
 	if loginNoBrowser {
 		fmt.Printf("Open this link in a browser on this computer:\n  %s\n", approveURL)
 	} else {

@@ -577,13 +577,13 @@ func TestCheckNotOSS(t *testing.T) {
 // runCreateAppAgainst runs create-app against server with the listener and the
 // browser replaced by recorders. It returns the error, whether each started,
 // and the URL the browser was asked to open.
-func runCreateAppAgainst(t *testing.T, server string) (err error, listened, opened bool, openedURL string) {
+func runCreateAppAgainst(t *testing.T, server string, name ...string) (err error, listened, opened bool, openedURL string) {
 	t.Helper()
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("USERPROFILE", os.Getenv("HOME"))
-	oldListen, oldOpen, oldTimeout := loginListen, openBrowser, loginTimeout
+	oldListen, oldOpen, oldTimeout, oldName := loginListen, openBrowser, loginTimeout, createAppName
 	t.Cleanup(func() {
-		loginListen, openBrowser, loginTimeout = oldListen, oldOpen, oldTimeout
+		loginListen, openBrowser, loginTimeout, createAppName = oldListen, oldOpen, oldTimeout, oldName
 	})
 	loginListen = func(network, addr string) (net.Listener, error) {
 		listened = true
@@ -596,8 +596,14 @@ func runCreateAppAgainst(t *testing.T, server string) (err error, listened, open
 	c.SetContext(context.Background())
 	c.Flags().String("server", "", "")
 	c.Flags().String("profile", "", "")
+	c.Flags().StringVar(&createAppName, "name", defaultAppName, "")
 	if err := c.Flags().Set("server", server); err != nil {
 		t.Fatal(err)
+	}
+	for _, n := range name {
+		if err := c.Flags().Set("name", n); err != nil {
+			t.Fatal(err)
+		}
 	}
 	err = runCreateApp(c, nil)
 	return err, listened, opened, openedURL
@@ -656,6 +662,68 @@ func TestCreateAppOpensTheApprovalPage(t *testing.T) {
 		q.Get("app") != "default_app" || q.Get("port") == "" || len(q.Get("state")) != 43 ||
 		q.Has("setup") || q.Has("launchpad") || len(q) != 3 {
 		t.Fatalf("opened %q", openedURL)
+	}
+}
+
+// captureStdout returns what f prints to os.Stdout.
+func captureStdout(t *testing.T, f func()) string {
+	t.Helper()
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := os.Stdout
+	os.Stdout = w
+	out := make(chan string)
+	go func() {
+		var b bytes.Buffer
+		io.Copy(&b, r)
+		out <- b.String()
+	}()
+	defer func() { os.Stdout = old }()
+	f()
+	w.Close()
+	os.Stdout = old
+	return <-out
+}
+
+func TestCreateAppNamesTheApplicationBeforeTheBrowser(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		args []string
+		want string
+	}{
+		{"default", nil, "Application: default_app (reuses yours, or creates it; use --name <app> for another)\n"},
+		{"explicit default", []string{"default_app"}, "Application: default_app (reuses yours, or creates it)\n"},
+		{"chosen", []string{"billing-agent"}, "Application: billing-agent (reuses yours, or creates it)\n"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			srv := contextJSServer(t, http.StatusOK, `window.conductor = {"CLI_APPROVAL": "true"};`)
+			var openedURL string
+			out := captureStdout(t, func() {
+				_, _, _, openedURL = runCreateAppAgainst(t, srv.URL, c.args...)
+			})
+			at := strings.Index(out, c.want)
+			if at < 0 || strings.Count(out, "Application: ") != 1 {
+				t.Fatalf("want %q once in:\n%s", c.want, out)
+			}
+			if opening := strings.Index(out, "Opening "); opening < 0 || opening < at {
+				t.Fatalf("the application line must come before the browser opens:\n%s", out)
+			}
+			wantApp := "default_app"
+			if len(c.args) > 0 {
+				wantApp = c.args[0]
+			}
+			if u, err := neturl.Parse(openedURL); err != nil || u.Query().Get("app") != wantApp {
+				t.Fatalf("opened %q", openedURL)
+			}
+		})
+	}
+}
+
+func TestCreateAppHelpExampleShowsName(t *testing.T) {
+	if !strings.Contains(createAppCmd.Example, "conductor create-app --name default_app") {
+		t.Fatalf("Example: %s", createAppCmd.Example)
 	}
 }
 
