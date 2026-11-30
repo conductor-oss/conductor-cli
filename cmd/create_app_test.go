@@ -160,9 +160,12 @@ func TestLoginCallback(t *testing.T) {
 
 	t.Run("denied is reported", func(t *testing.T) {
 		h := loginCallbackHandler("s3cr3t-state", ui)
-		postCallback(h, "null", neturl.Values{"state": {"s3cr3t-state"}, "error": {"denied"}})
+		rec := postCallback(h, "null", neturl.Values{"state": {"s3cr3t-state"}, "error": {"access_denied"}})
+		if !strings.Contains(rec.Body.String(), "Cancelled") {
+			t.Fatalf("got %s", rec.Body)
+		}
 		res := <-h.results
-		if res.Err != "denied" {
+		if res.Err != "access_denied" {
 			t.Fatalf("got %+v", res)
 		}
 		if got := browserError(res).Error(); got != "create-app failed (denied): access was denied in the browser" {
@@ -172,10 +175,10 @@ func TestLoginCallback(t *testing.T) {
 
 	t.Run("a failure in the page is reported with its description", func(t *testing.T) {
 		h := loginCallbackHandler("s3cr3t-state", ui)
-		postCallback(h, "null", neturl.Values{"state": {"s3cr3t-state"}, "error": {"key_creation_failed"},
+		postCallback(h, "null", neturl.Values{"state": {"s3cr3t-state"}, "error": {"key_create_failed"},
 			"error_description": {"403 Forbidden\nnot allowed"}})
 		got := browserError(<-h.results).Error()
-		want := `create-app failed (approval_failed): the browser reported "key_creation_failed": 403 Forbidden not allowed`
+		want := `create-app failed (approval_failed): the browser reported "key_create_failed" (the server didn't create an access key for the application): 403 Forbidden not allowed`
 		if got != want {
 			t.Fatalf("got %q", got)
 		}
@@ -413,121 +416,181 @@ func TestCreateAppCommandShape(t *testing.T) {
 	}
 }
 
-func contextJSServer(t *testing.T, status int, body string) *httptest.Server {
+// orkesServer stands in for a server: the API answers apiStatus to anything
+// under /api (401 is Orkes without credentials, 404 is OSS), and /context.js
+// answers ctxStatus with body.
+func orkesServer(t *testing.T, apiStatus, ctxStatus int, body string) *httptest.Server {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/context.js" {
+		switch {
+		case strings.HasPrefix(r.URL.Path, "/api/"):
+			if r.Header.Get("Authorization") != "" || r.Header.Get("X-Authorization") != "" {
+				t.Errorf("the OSS probe sent credentials")
+			}
+			w.WriteHeader(apiStatus)
+		case r.URL.Path == "/context.js":
+			w.Header().Set("Content-Type", "application/javascript")
+			w.WriteHeader(ctxStatus)
+			io.WriteString(w, body)
+		default:
 			http.NotFound(w, r)
-			return
 		}
-		w.Header().Set("Content-Type", "application/javascript")
-		w.WriteHeader(status)
-		io.WriteString(w, body)
 	}))
 	t.Cleanup(srv.Close)
 	return srv
 }
 
-const noLaunchpadLine = "create-app failed (no_launchpad): create-app is only available on Orkes Developer Edition (developer.orkescloud.com)"
+func contextJSServer(t *testing.T, status int, body string) *httptest.Server {
+	return orkesServer(t, http.StatusUnauthorized, status, body)
+}
 
-func TestCheckDeveloperEdition(t *testing.T) {
+const noApprovalPageLine = "create-app failed (no_approval_page): this Conductor server doesn't offer CLI sign-in; create an access key in Access Control → Applications"
+
+func TestCheckCLIApproval(t *testing.T) {
 	pass := []struct{ name, body string }{
-		{"boolean true", `window.conductor = {"AUTH_DOMAIN": "x", "PLAYGROUND": true, "OTHER": 1};`},
-		{"string true", `window.conductor = {"PLAYGROUND": "true"};`},
-		{"bare key, spaces", "window.conductor = {\n  PLAYGROUND :  true,\n};"},
-		{"single quotes", `window.conductor = {'PLAYGROUND': 'true'};`},
+		{"boolean true", `window.conductor = {"AUTH_DOMAIN": "x", "CLI_APPROVAL": true, "OTHER": 1};`},
+		{"string true", `window.conductor = {"PLAYGROUND": "false", "CLI_APPROVAL": "true"};`},
+		{"bare key, spaces", "window.conductor = {\n  CLI_APPROVAL :  true,\n};"},
+		{"single quotes", `window.conductor = {'CLI_APPROVAL': 'true'};`},
 	}
 	for _, c := range pass {
 		t.Run(c.name, func(t *testing.T) {
 			srv := contextJSServer(t, http.StatusOK, c.body)
-			if err := checkDeveloperEdition(srv.URL); err != nil {
+			if err := checkCLIApproval(srv.URL); err != nil {
 				t.Fatalf("got %v", err)
 			}
 		})
 	}
 
-	// PLAYGROUND present but not true: the plain line, no reason.
+	// CLI_APPROVAL present but not true: the plain line, no reason.
 	for _, body := range []string{
-		`window.conductor = {"PLAYGROUND": false};`,
-		`window.conductor = {"PLAYGROUND": "false"};`,
-		`window.conductor = {"PLAYGROUND": ""};`,
-		`window.conductor = {"PLAYGROUND": "truer"};`,
+		`window.conductor = {"CLI_APPROVAL": false};`,
+		`window.conductor = {"CLI_APPROVAL": "false"};`,
+		`window.conductor = {"CLI_APPROVAL": ""};`,
+		`window.conductor = {"CLI_APPROVAL": "truer"};`,
 	} {
 		t.Run("not true: "+body, func(t *testing.T) {
 			srv := contextJSServer(t, http.StatusOK, body)
-			err := checkDeveloperEdition(srv.URL)
-			if err == nil || err.Error() != noLaunchpadLine {
+			err := checkCLIApproval(srv.URL)
+			if err == nil || err.Error() != noApprovalPageLine {
 				t.Fatalf("got %v", err)
 			}
 		})
 	}
 
+	// Couldn't read the setting: the same first line, the reason on the next.
 	unconfirmed := func(t *testing.T, err error, reason string) {
 		t.Helper()
 		if err == nil {
-			t.Fatal("expected no_launchpad")
+			t.Fatal("expected no_approval_page")
 		}
-		msg := err.Error()
-		if !strings.HasPrefix(msg, noLaunchpadLine+"; couldn't confirm this is Developer Edition: ") ||
-			!strings.Contains(msg, reason) || strings.Contains(msg, "\n") {
-			t.Fatalf("got %q", msg)
+		lines := strings.Split(err.Error(), "\n")
+		if len(lines) != 2 || lines[0] != noApprovalPageLine ||
+			!strings.HasPrefix(lines[1], "Couldn't confirm CLI sign-in: ") || !strings.Contains(lines[1], reason) {
+			t.Fatalf("got %q", err.Error())
 		}
 	}
 	t.Run("key missing", func(t *testing.T) {
-		srv := contextJSServer(t, http.StatusOK, `window.conductor = {"NOT_PLAYGROUND": true, "PLAYGROUND_X": true};`)
-		unconfirmed(t, checkDeveloperEdition(srv.URL), "has no PLAYGROUND setting")
+		// PLAYGROUND alone (Developer Edition before CLI_APPROVAL) is not enough.
+		srv := contextJSServer(t, http.StatusOK, `window.conductor = {"PLAYGROUND": "true", "NOT_CLI_APPROVAL": true, "CLI_APPROVAL_X": true};`)
+		unconfirmed(t, checkCLIApproval(srv.URL), "has no CLI_APPROVAL setting")
 	})
 	t.Run("404", func(t *testing.T) {
-		srv := contextJSServer(t, http.StatusNotFound, `{"PLAYGROUND": true}`)
-		unconfirmed(t, checkDeveloperEdition(srv.URL), "returned 404")
+		srv := contextJSServer(t, http.StatusNotFound, `{"CLI_APPROVAL": true}`)
+		unconfirmed(t, checkCLIApproval(srv.URL), "returned 404")
 	})
 	t.Run("server error", func(t *testing.T) {
 		srv := contextJSServer(t, http.StatusInternalServerError, "")
-		unconfirmed(t, checkDeveloperEdition(srv.URL), "returned 500")
+		unconfirmed(t, checkCLIApproval(srv.URL), "returned 500")
 	})
 	t.Run("network error", func(t *testing.T) {
 		srv := httptest.NewServer(http.NotFoundHandler())
 		addr := srv.URL
 		srv.Close()
-		unconfirmed(t, checkDeveloperEdition(addr), "could not read "+addr+"/context.js")
+		unconfirmed(t, checkCLIApproval(addr), "could not read "+addr+"/context.js")
 	})
 	t.Run("unreadable body", func(t *testing.T) {
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Content-Length", "1000")
-			io.WriteString(w, `{"PLAY`) // then the connection drops
+			io.WriteString(w, `{"CLI_`) // then the connection drops
 		}))
 		defer srv.Close()
-		unconfirmed(t, checkDeveloperEdition(srv.URL), "could not read")
+		unconfirmed(t, checkCLIApproval(srv.URL), "could not read")
 	})
 	t.Run("times out", func(t *testing.T) {
-		old := developerEditionTimeout
-		developerEditionTimeout = 50 * time.Millisecond
-		t.Cleanup(func() { developerEditionTimeout = old })
+		withCheckTimeout(t, 50*time.Millisecond)
 		release := make(chan struct{})
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { <-release }))
 		defer srv.Close()
 		defer close(release)
-		unconfirmed(t, checkDeveloperEdition(srv.URL), "could not read")
+		unconfirmed(t, checkCLIApproval(srv.URL), "could not read")
+	})
+}
+
+func withCheckTimeout(t *testing.T, d time.Duration) {
+	t.Helper()
+	old := createAppCheckTimeout
+	createAppCheckTimeout = d
+	t.Cleanup(func() { createAppCheckTimeout = old })
+}
+
+func TestCheckNotOSS(t *testing.T) {
+	for _, status := range []int{http.StatusOK, http.StatusNoContent, http.StatusNotFound} {
+		t.Run("OSS "+http.StatusText(status), func(t *testing.T) {
+			srv := orkesServer(t, status, http.StatusOK, "")
+			err := checkNotOSS(srv.URL + "/api")
+			if err == nil || !strings.HasPrefix(err.Error(),
+				"create-app failed (oss_server): this is open-source Conductor; it needs no access key\n") {
+				t.Fatalf("got %v", err)
+			}
+		})
+	}
+	// Orkes, or anything the probe can't classify: context.js decides.
+	for _, status := range []int{http.StatusUnauthorized, http.StatusForbidden, http.StatusInternalServerError, http.StatusBadGateway} {
+		t.Run("not OSS "+http.StatusText(status), func(t *testing.T) {
+			srv := orkesServer(t, status, http.StatusOK, "")
+			if err := checkNotOSS(srv.URL + "/api"); err != nil {
+				t.Fatalf("got %v", err)
+			}
+		})
+	}
+	t.Run("unreachable", func(t *testing.T) {
+		srv := httptest.NewServer(http.NotFoundHandler())
+		addr := srv.URL
+		srv.Close()
+		if err := checkNotOSS(addr + "/api"); err != nil {
+			t.Fatalf("got %v", err)
+		}
+	})
+	t.Run("times out", func(t *testing.T) {
+		withCheckTimeout(t, 50*time.Millisecond)
+		release := make(chan struct{})
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { <-release }))
+		defer srv.Close()
+		defer close(release)
+		if err := checkNotOSS(srv.URL + "/api"); err != nil {
+			t.Fatalf("got %v", err)
+		}
 	})
 }
 
 // runCreateAppAgainst runs create-app against server with the listener and the
-// browser replaced by recorders. It returns the error and whether each started.
-func runCreateAppAgainst(t *testing.T, server string, extra map[string]string) (err error, listened, opened bool) {
+// browser replaced by recorders. It returns the error, whether each started,
+// and the URL the browser was asked to open.
+func runCreateAppAgainst(t *testing.T, server string) (err error, listened, opened bool, openedURL string) {
 	t.Helper()
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("USERPROFILE", os.Getenv("HOME"))
-	oldListen, oldOpen, oldTimeout, oldLaunchpad := loginListen, openBrowser, loginTimeout, loginLaunchpad
+	oldListen, oldOpen, oldTimeout := loginListen, openBrowser, loginTimeout
 	t.Cleanup(func() {
-		loginListen, openBrowser, loginTimeout, loginLaunchpad = oldListen, oldOpen, oldTimeout, oldLaunchpad
+		loginListen, openBrowser, loginTimeout = oldListen, oldOpen, oldTimeout
 	})
 	loginListen = func(network, addr string) (net.Listener, error) {
 		listened = true
 		return net.Listen(network, addr)
 	}
-	openBrowser = func(string) error { opened = true; return nil }
+	openBrowser = func(u string) error { opened = true; openedURL = u; return nil }
 	loginTimeout = 10 * time.Millisecond
-	loginLaunchpad = extra["launchpad"]
 
 	c := &cobra.Command{Use: "create-app", RunE: runCreateApp}
 	c.SetContext(context.Background())
@@ -536,19 +599,20 @@ func runCreateAppAgainst(t *testing.T, server string, extra map[string]string) (
 	if err := c.Flags().Set("server", server); err != nil {
 		t.Fatal(err)
 	}
-	return runCreateApp(c, nil), listened, opened
+	err = runCreateApp(c, nil)
+	return err, listened, opened, openedURL
 }
 
-func TestCreateAppStopsBeforeListenerAndBrowserWithoutDeveloperEdition(t *testing.T) {
+func TestCreateAppStopsBeforeListenerAndBrowserWithoutCLIApproval(t *testing.T) {
 	for name, body := range map[string]string{
-		"false":   `window.conductor = {"PLAYGROUND": false};`,
-		"missing": `window.conductor = {};`,
+		"false":                  `window.conductor = {"CLI_APPROVAL": false};`,
+		"missing":                `window.conductor = {};`,
+		"developer edition only": `window.conductor = {"PLAYGROUND": "true"};`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			srv := contextJSServer(t, http.StatusOK, body)
-			// --launchpad must not bypass the check.
-			err, listened, opened := runCreateAppAgainst(t, srv.URL+"/api", map[string]string{"launchpad": "http://localhost:4321/launchpad.js"})
-			if err == nil || !strings.HasPrefix(err.Error(), noLaunchpadLine) {
+			err, listened, opened, _ := runCreateAppAgainst(t, srv.URL+"/api")
+			if err == nil || !strings.HasPrefix(err.Error(), noApprovalPageLine) {
 				t.Fatalf("got %v", err)
 			}
 			if listened || opened {
@@ -558,14 +622,60 @@ func TestCreateAppStopsBeforeListenerAndBrowserWithoutDeveloperEdition(t *testin
 	}
 }
 
-func TestCreateAppContinuesOnDeveloperEdition(t *testing.T) {
-	srv := contextJSServer(t, http.StatusOK, `window.conductor = {"PLAYGROUND": "true"};`)
-	err, listened, opened := runCreateAppAgainst(t, srv.URL, nil)
+func TestCreateAppStopsBeforeListenerAndBrowserOnOSS(t *testing.T) {
+	// Even with CLI_APPROVAL true, an API that answers without credentials is OSS.
+	srv := orkesServer(t, http.StatusNotFound, http.StatusOK, `window.conductor = {"CLI_APPROVAL": "true"};`)
+	err, listened, opened, _ := runCreateAppAgainst(t, srv.URL)
+	if err == nil || !strings.HasPrefix(err.Error(), "create-app failed (oss_server): ") {
+		t.Fatalf("got %v", err)
+	}
+	if listened || opened {
+		t.Fatalf("listened=%v opened=%v", listened, opened)
+	}
+}
+
+func TestCreateAppOpensTheApprovalPage(t *testing.T) {
+	srv := contextJSServer(t, http.StatusOK, `window.conductor = {"CLI_APPROVAL": "true"};`)
+	err, listened, opened, openedURL := runCreateAppAgainst(t, srv.URL)
 	// It gets as far as waiting for the browser, which never answers here.
 	if err == nil || !strings.HasPrefix(err.Error(), "create-app failed (timeout): ") {
 		t.Fatalf("got %v", err)
 	}
+	if strings.Contains(err.Error(), "setup=key") || !strings.Contains(err.Error(), "Access Control → Applications") {
+		t.Fatalf("timeout hint: %q", err.Error())
+	}
 	if !listened || !opened {
 		t.Fatalf("listened=%v opened=%v", listened, opened)
+	}
+	u, perr := neturl.Parse(openedURL)
+	if perr != nil {
+		t.Fatal(perr)
+	}
+	q := u.Query()
+	if u.Scheme+"://"+u.Host != srv.URL || u.Path != "/cli/approve" ||
+		q.Get("app") != "default_app" || q.Get("port") == "" || len(q.Get("state")) != 43 ||
+		q.Has("setup") || q.Has("launchpad") || len(q) != 3 {
+		t.Fatalf("opened %q", openedURL)
+	}
+}
+
+func TestBrowserErrorCodes(t *testing.T) {
+	for _, c := range []struct{ code, desc, want string }{
+		{"access_denied", "", "create-app failed (denied): access was denied in the browser"},
+		{"denied", "", "create-app failed (denied): access was denied in the browser"},
+		{"missing_key", "", "create-app failed (missing_key): the browser answered without a key"},
+		{"role_assign_failed", "403 Forbidden",
+			`create-app failed (approval_failed): the browser reported "role_assign_failed" (your account couldn't add roles to the application; ask an admin, or use an existing key): 403 Forbidden`},
+		{"app_create_failed", "", `create-app failed (approval_failed): the browser reported "app_create_failed" (your account couldn't create the application; ask an admin, or use an existing key)`},
+		{"key_create_failed", "", `create-app failed (approval_failed): the browser reported "key_create_failed" (the server didn't create an access key for the application)`},
+		{"access_management_disabled", "", `create-app failed (approval_failed): the browser reported "access_management_disabled" (access management (applications and access keys) is turned off on this server; ask an admin)`},
+		{"unauthorized", "", `create-app failed (approval_failed): the browser reported "unauthorized" (the browser session isn't signed in or has expired; sign in and run create-app again)`},
+		{"something_new", "x", `create-app failed (approval_failed): the browser reported "something_new": x`},
+	} {
+		t.Run(c.code, func(t *testing.T) {
+			if got := browserError(loginResult{Err: c.code, ErrDetail: c.desc}).Error(); got != c.want {
+				t.Fatalf("got  %q\nwant %q", got, c.want)
+			}
+		})
 	}
 }

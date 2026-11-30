@@ -47,13 +47,13 @@ import (
 const (
 	loginDefaultServer = "https://developer.orkescloud.com"
 	loginCallbackPath  = "/callback"
+	loginApprovePath   = "/cli/approve"
 	loginMaxBody       = 16 << 10
 )
 
 var (
 	loginNoBrowser bool
 	loginTimeout   time.Duration
-	loginLaunchpad string
 	createAppName  string
 )
 
@@ -64,18 +64,22 @@ var createAppCmd = &cobra.Command{
 application and an access key for it, and save that key as a CLI profile.
 No key or secret is typed, pasted or printed.
 
-The CLI listens on 127.0.0.1 for one request, opens the server's Launch Pad,
-and waits. After you sign in and click Approve, the page finds or creates the
-application (--name, default "default_app"), creates an access key for it and
-hands it to the CLI, which saves ~/.conductor-cli/config-<profile>.yaml.
+The CLI listens on 127.0.0.1 for one request, opens the server's CLI sign-in
+page (/cli/approve), and waits. After you sign in and click Approve, the page
+finds your own application (--name, default "default_app") or creates it,
+creates an access key for it and hands it to the CLI, which checks the key and
+saves ~/.conductor-cli/config-<profile>.yaml.
 
-It works only on Orkes Developer Edition. Before anything else it reads
-<server>/context.js and stops with "create-app failed (no_launchpad)" unless
-PLAYGROUND is true there. On other servers, create a key under Access Control
--> Applications and run 'conductor config save'.
+It works on Orkes Conductor servers that offer CLI sign-in. Before opening
+anything it checks the server:
+  - open-source Conductor needs no key: "create-app failed (oss_server)"
+  - CLI_APPROVAL isn't true in <server>/context.js:
+    "create-app failed (no_approval_page)". Create a key under Access Control
+    -> Applications instead and run 'conductor config save'.
 
 The browser and the CLI must run on the same computer. Otherwise (SSH, a
-container), open the printed fallback link and use 'conductor config save'.
+container), create a key under Access Control -> Applications and use
+'conductor config save'.
 
 Without --server it asks for one, defaulting to Developer Edition
 (https://developer.orkescloud.com). The profile defaults to "developer" for
@@ -303,7 +307,7 @@ func (c *loginCallback) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	if e := r.PostForm.Get("error"); e != "" {
 		c.deliver(loginResult{Err: oneLine(e), ErrDetail: oneLine(r.PostForm.Get("error_description"))})
-		if e == "denied" {
+		if isDenied(e) {
 			writeLoginPage(w, http.StatusOK, "Cancelled", "The CLI did not get access. You can close this tab.")
 		} else {
 			writeLoginPage(w, http.StatusOK, "Not connected", "The CLI was told the key could not be created. Check your terminal.")
@@ -346,15 +350,33 @@ func writeLoginPage(w http.ResponseWriter, status int, title, body string) {
 <h2>%s</h2><p>%s</p></body>`, html.EscapeString(title), html.EscapeString(title), html.EscapeString(body))
 }
 
+// isDenied reports whether the page's error means the user clicked Deny.
+// "denied" is what the Launch Pad prototype sent.
+func isDenied(code string) bool { return code == "access_denied" || code == "denied" }
+
+// approvalSteps explains the error codes the approval page sends when a step
+// fails. They are reported as approval_failed with the page's code quoted, so
+// the code stays matchable and the user gets a sentence.
+var approvalSteps = map[string]string{
+	"app_create_failed":          "your account couldn't create the application; ask an admin, or use an existing key",
+	"role_assign_failed":         "your account couldn't add roles to the application; ask an admin, or use an existing key",
+	"key_create_failed":          "the server didn't create an access key for the application",
+	"access_management_disabled": "access management (applications and access keys) is turned off on this server; ask an admin",
+	"unauthorized":               "the browser session isn't signed in or has expired; sign in and run create-app again",
+}
+
 // browserError turns an error the page posted into the CLI's failure.
 func browserError(res loginResult) error {
-	switch res.Err {
-	case "denied":
+	switch {
+	case isDenied(res.Err):
 		return createAppFail("denied", "access was denied in the browser")
-	case "missing_key":
+	case res.Err == "missing_key":
 		return createAppFail("missing_key", "the browser answered without a key")
 	}
 	detail := "the browser reported " + strconv.Quote(res.Err)
+	if why, ok := approvalSteps[res.Err]; ok {
+		detail += " (" + why + ")"
+	}
 	if res.ErrDetail != "" {
 		detail += ": " + res.ErrDetail
 	}
@@ -458,28 +480,61 @@ var openBrowser = func(target string) error {
 
 var loginListen = net.Listen
 
-// noLaunchpadDetail is the stable detail of the no_launchpad failure.
-const noLaunchpadDetail = "create-app is only available on Orkes Developer Edition (developer.orkescloud.com)"
+// noApprovalPageDetail is the stable detail of the no_approval_page failure.
+const noApprovalPageDetail = "this Conductor server doesn't offer CLI sign-in; create an access key in Access Control → Applications"
 
-// developerEditionTimeout bounds the context.js fetch.
-var developerEditionTimeout = 5 * time.Second
+// ossServerDetail is the stable detail of the oss_server failure.
+const ossServerDetail = "this is open-source Conductor; it needs no access key"
 
-// playgroundPattern finds the PLAYGROUND setting in context.js, which is
+// createAppCheckTimeout bounds each request create-app makes before opening a
+// browser: the OSS probe and the context.js fetch.
+var createAppCheckTimeout = 5 * time.Second
+
+// ossProbePath does not exist on any server. Without credentials, OSS answers
+// it 404 (it has no auth layer) and Orkes answers 401 or 403. The same probe
+// as the conductor skill's server-info.
+const ossProbePath = "/metadata/workflow/__conductor_cli_probe__"
+
+// checkNotOSS fails with oss_server when the API answers without credentials.
+// Any other answer, including no answer, leaves the decision to the
+// context.js check.
+func checkNotOSS(apiURL string) error {
+	req, err := http.NewRequest(http.MethodGet, apiURL+ossProbePath, nil)
+	if err != nil {
+		return nil
+	}
+	req.Header.Set("Accept", "application/json")
+	resp, err := (&http.Client{Timeout: createAppCheckTimeout}).Do(req)
+	if err != nil {
+		return nil
+	}
+	resp.Body.Close()
+	switch resp.StatusCode {
+	case http.StatusOK, http.StatusNoContent, http.StatusNotFound:
+		return &createAppError{Code: "oss_server", Detail: ossServerDetail, Hint: fmt.Sprintf(
+			"Use it without auth, e.g.\n  conductor --server %s workflow list", apiURL)}
+	}
+	return nil
+}
+
+// cliApprovalPattern finds the CLI_APPROVAL setting in context.js, which is
 // JavaScript, not JSON: the key may be quoted or bare, the value a boolean or
 // a string.
-var playgroundPattern = regexp.MustCompile(`(?:^|[^\w$])["']?PLAYGROUND["']?\s*:\s*["']?([\w$]*)`)
+var cliApprovalPattern = regexp.MustCompile(`(?:^|[^\w$])["']?CLI_APPROVAL["']?\s*:\s*["']?([\w$]*)`)
 
-// checkDeveloperEdition reads <UI origin>/context.js and fails with
-// no_launchpad unless PLAYGROUND is true. Only Developer Edition mounts the
-// Launch Pad that approves the key; anywhere else the browser would land on a
-// page that can't answer. There is deliberately no override.
-func checkDeveloperEdition(uiOrigin string) error {
+// checkCLIApproval reads <UI origin>/context.js and fails with
+// no_approval_page unless CLI_APPROVAL is true. Without it the UI has no
+// /cli/approve page (or an admin switched it off), and the browser would land
+// on a page that can't answer. There is deliberately no override. When the
+// setting couldn't be read, the reason goes on a second line so the first
+// line stays the same.
+func checkCLIApproval(uiOrigin string) error {
 	unconfirmed := func(format string, a ...interface{}) error {
-		return createAppFail("no_launchpad", "%s; couldn't confirm this is Developer Edition: %s",
-			noLaunchpadDetail, oneLine(fmt.Sprintf(format, a...)))
+		return &createAppError{Code: "no_approval_page", Detail: noApprovalPageDetail,
+			Hint: "Couldn't confirm CLI sign-in: " + oneLine(fmt.Sprintf(format, a...))}
 	}
 	contextURL := uiOrigin + "/context.js"
-	client := &http.Client{Timeout: developerEditionTimeout}
+	client := &http.Client{Timeout: createAppCheckTimeout}
 	resp, err := client.Get(contextURL)
 	if err != nil {
 		return unconfirmed("could not read %s: %s", contextURL, err.Error())
@@ -492,12 +547,12 @@ func checkDeveloperEdition(uiOrigin string) error {
 	if err != nil {
 		return unconfirmed("could not read %s: %s", contextURL, err.Error())
 	}
-	m := playgroundPattern.FindSubmatch(body)
+	m := cliApprovalPattern.FindSubmatch(body)
 	if m == nil {
-		return unconfirmed("%s has no PLAYGROUND setting", contextURL)
+		return unconfirmed("%s has no CLI_APPROVAL setting", contextURL)
 	}
 	if string(m[1]) != "true" {
-		return createAppFail("no_launchpad", "%s", noLaunchpadDetail)
+		return createAppFail("no_approval_page", "%s", noApprovalPageDetail)
 	}
 	return nil
 }
@@ -526,9 +581,12 @@ func runCreateApp(cmd *cobra.Command, _ []string) error {
 	if err != nil {
 		return createAppFail("invalid_server", "%s", err.Error())
 	}
-	// Before any prompt, listener or browser: only Developer Edition can
-	// approve the key. --launchpad only picks a bundle; it doesn't skip this.
-	if err := checkDeveloperEdition(target.UIOrigin); err != nil {
+	// Before any prompt, listener or browser: OSS needs no key, and only a
+	// server whose UI offers CLI sign-in can approve one.
+	if err := checkNotOSS(target.APIURL); err != nil {
+		return err
+	}
+	if err := checkCLIApproval(target.UIOrigin); err != nil {
 		return err
 	}
 
@@ -571,14 +629,10 @@ func runCreateApp(cmd *cobra.Command, _ []string) error {
 	defer stop()
 
 	q := neturl.Values{}
-	q.Set("setup", "cli")
-	q.Set("app", createAppName)
 	q.Set("port", fmt.Sprint(port))
 	q.Set("state", state)
-	if loginLaunchpad != "" {
-		q.Set("launchpad", loginLaunchpad)
-	}
-	approveURL := target.UIOrigin + "/?" + q.Encode()
+	q.Set("app", createAppName)
+	approveURL := target.UIOrigin + loginApprovePath + "?" + q.Encode()
 
 	fmt.Printf("Creating an access key for application %q on %s (profile %q).\n", createAppName, target.UIOrigin, profileName)
 	if loginNoBrowser {
@@ -603,9 +657,10 @@ func runCreateApp(cmd *cobra.Command, _ []string) error {
 			detail += fmt.Sprintf(" (%d callback(s) with the wrong state were ignored)", n)
 		}
 		return &createAppError{Code: "timeout", Detail: detail, Hint: fmt.Sprintf(
-			"Is the browser on another computer? Open %s/?setup=key there, then run\n"+
+			"Is the browser on another computer, or did the page say CLI sign-in isn't enabled?\n"+
+				"Create an access key in Access Control → Applications on %s, then run\n"+
 				"  conductor config save --profile %s\n"+
-				"and enter %s, Enterprise, and the key id and secret it shows",
+				"and enter %s, Enterprise, and the key id and secret",
 			target.UIOrigin, profileName, target.APIURL)}
 	case <-ctx.Done():
 		return createAppFail("interrupted", "stopped before the browser answered")
@@ -648,9 +703,5 @@ func init() {
 	createAppCmd.Flags().StringVar(&createAppName, "name", defaultAppName, "application to create or reuse (letters, digits, space, _ . -)")
 	createAppCmd.Flags().BoolVar(&loginNoBrowser, "no-browser", false, "print the link instead of opening a browser")
 	createAppCmd.Flags().DurationVar(&loginTimeout, "timeout", 5*time.Minute, "how long to wait for approval in the browser")
-	// Loads a Launch Pad PR preview bundle (?launchpad=<url>) until the
-	// approval page ships in the published bundle.
-	createAppCmd.Flags().StringVar(&loginLaunchpad, "launchpad", "", "Launch Pad bundle URL to load (testing)")
-	createAppCmd.Flags().MarkHidden("launchpad")
 	rootCmd.AddCommand(createAppCmd)
 }
