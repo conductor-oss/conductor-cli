@@ -65,6 +65,7 @@ func (r *conductorRunner) Poll(ctx context.Context, taskType string) ([]PolledTa
 		opts.Timeout = optional.NewInt32(r.opts.PollTimeoutMs)
 	}
 
+	//nolint:bodyclose // The Conductor SDK consumes and closes the response body.
 	tasks, _, err := r.client.BatchPoll(ctx, taskType, opts)
 	if err != nil {
 		return nil, err
@@ -78,6 +79,7 @@ func (r *conductorRunner) Poll(ctx context.Context, taskType string) ([]PolledTa
 }
 
 func (r *conductorRunner) Update(ctx context.Context, t Task, res Result) error {
+	//nolint:bodyclose // The Conductor SDK consumes and closes the response body.
 	_, _, err := r.client.UpdateTask(ctx, ToTaskResult(t, res, r.opts))
 	return err
 }

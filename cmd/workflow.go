@@ -11,12 +11,12 @@
  * specific language governing permissions and limitations under the License.
  */
 
-
 package cmd
 
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -33,13 +33,13 @@ import (
 	"time"
 
 	"github.com/antihax/optional"
+	"github.com/conductor-oss/conductor-cli/internal"
 	"github.com/conductor-sdk/conductor-go/sdk/client"
 	"github.com/conductor-sdk/conductor-go/sdk/model"
 	"github.com/dop251/goja"
 	"github.com/dop251/goja_nodejs/console"
 	"github.com/dop251/goja_nodejs/require"
 	"github.com/google/uuid"
-	"github.com/conductor-oss/conductor-cli/internal"
 	log "github.com/sirupsen/logrus"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
@@ -212,6 +212,7 @@ var (
 		Example:      "workflow update-state [workflow_id] --variables '{\"key\":\"value\"}'",
 	}
 )
+
 func listWorkflow(cmd *cobra.Command, args []string) error {
 	outputFormat, err := GetOutputFormat(cmd)
 	if err != nil {
@@ -219,6 +220,7 @@ func listWorkflow(cmd *cobra.Command, args []string) error {
 	}
 
 	metadataClient := internal.GetMetadataClient()
+	//nolint:bodyclose // The Conductor SDK consumes and closes the response body.
 	workflows, _, err := metadataClient.GetAll(context.Background())
 	if err != nil {
 		return parseAPIError(err, "Failed to list workflows")
@@ -228,7 +230,7 @@ func listWorkflow(cmd *cobra.Command, args []string) error {
 	case OutputFormatJSON:
 		data, err := json.MarshalIndent(workflows, "", "  ")
 		if err != nil {
-			return fmt.Errorf("error marshaling workflows: %v", err)
+			return fmt.Errorf("error marshaling workflows: %w", err)
 		}
 		fmt.Println(string(data))
 	case OutputFormatCSV:
@@ -241,15 +243,15 @@ func listWorkflow(cmd *cobra.Command, args []string) error {
 			}
 			csvWriter.WriteRow(
 				workflow.Name,
-				fmt.Sprintf("%d", workflow.Version),
+				strconv.Itoa(int(workflow.Version)),
 				description,
 			)
 		}
-		csvWriter.Flush()
+		return csvWriter.Flush()
 	default:
 		// Print as table
 		w := tabwriter.NewWriter(os.Stdout, 0, 0, 3, ' ', 0)
-		fmt.Fprintln(w, "NAME\tVERSION\tDESCRIPTION")
+		_, _ = fmt.Fprintln(w, "NAME\tVERSION\tDESCRIPTION")
 		for _, workflow := range workflows {
 			description := workflow.Description
 			if description == "" {
@@ -259,13 +261,13 @@ func listWorkflow(cmd *cobra.Command, args []string) error {
 			if len(description) > 50 {
 				description = description[:47] + "..."
 			}
-			fmt.Fprintf(w, "%s\t%d\t%s\n",
+			_, _ = fmt.Fprintf(w, "%s\t%d\t%s\n",
 				workflow.Name,
 				workflow.Version,
 				description,
 			)
 		}
-		w.Flush()
+		return w.Flush()
 	}
 
 	return nil
@@ -283,7 +285,7 @@ func getWorkflowMetadata(cmd *cobra.Command, args []string) error {
 	var errorMsg string
 
 	if len(args) == 2 {
-		version, err := strconv.Atoi(args[1])
+		version, err := strconv.ParseInt(args[1], 10, 32)
 		if err != nil {
 			return fmt.Errorf("invalid version '%s': must be a number", args[1])
 		}
@@ -294,6 +296,7 @@ func getWorkflowMetadata(cmd *cobra.Command, args []string) error {
 		errorMsg = fmt.Sprintf("Failed to get workflow '%s'", name)
 	}
 
+	//nolint:bodyclose // The Conductor SDK consumes and closes the response body.
 	metadata, _, err := metadataClient.Get(context.Background(), html.EscapeString(name), versionOpts)
 	if err != nil {
 		return parseAPIError(err, errorMsg)
@@ -318,6 +321,7 @@ func getAllWorkflowMetadata(cmd *cobra.Command, args []string) error {
 
 	}
 
+	//nolint:bodyclose // The Conductor SDK consumes and closes the response body.
 	metadata, _, err := metadataClient.GetAll(context.Background())
 	if err != nil {
 		return parseAPIError(err, "Failed to get workflows")
@@ -353,9 +357,10 @@ func updateWorkflowMetadata(cmd *cobra.Command, args []string) error {
 		}
 	} else {
 		// Check if stdin has data available
-		stat, err := os.Stdin.Stat()
+		var stat os.FileInfo
+		stat, err = os.Stdin.Stat()
 		if err != nil {
-			return fmt.Errorf("error checking stdin: %v", err)
+			return fmt.Errorf("error checking stdin: %w", err)
 		}
 
 		// If running interactively (no pipe/redirect), show usage
@@ -365,7 +370,7 @@ func updateWorkflowMetadata(cmd *cobra.Command, args []string) error {
 
 		data = read()
 		if len(data) == 0 {
-			return fmt.Errorf("no workflow data received from stdin")
+			return errors.New("no workflow data received from stdin")
 		}
 	}
 	var workflowDefs []model.WorkflowDef
@@ -386,6 +391,7 @@ func updateWorkflowMetadata(cmd *cobra.Command, args []string) error {
 		return parseJSONError(err, string(data), "workflow definition")
 	}
 	workflowDefs = append(workflowDefs, workflowDef)
+	//nolint:bodyclose // The Conductor SDK consumes and closes the response body.
 	_, err = metadataClient.Update(context.Background(), workflowDefs)
 	if err != nil {
 		return parseAPIError(err, "Failed to update workflow")
@@ -404,9 +410,10 @@ func createWorkflowMetadata(cmd *cobra.Command, args []string) error {
 		}
 	} else {
 		// Check if stdin has data available
-		stat, err := os.Stdin.Stat()
+		var stat os.FileInfo
+		stat, err = os.Stdin.Stat()
 		if err != nil {
-			return fmt.Errorf("error checking stdin: %v", err)
+			return fmt.Errorf("error checking stdin: %w", err)
 		}
 
 		// If running interactively (no pipe/redirect), show usage
@@ -416,7 +423,7 @@ func createWorkflowMetadata(cmd *cobra.Command, args []string) error {
 
 		data = read()
 		if len(data) == 0 {
-			return fmt.Errorf("no workflow data received from stdin")
+			return errors.New("no workflow data received from stdin")
 		}
 	}
 	js := string(data)
@@ -440,6 +447,7 @@ func registerWorkflow(data []byte, force bool) error {
 	if err != nil {
 		return parseJSONError(err, string(data), "workflow definition")
 	}
+	//nolint:bodyclose // The Conductor SDK consumes and closes the response body.
 	_, err = metadataClient.RegisterWorkflowDef(context.Background(), force, workflowDef)
 	if err != nil {
 		return parseAPIError(err, "Failed to create workflow")
@@ -454,47 +462,10 @@ func deleteWorkflowMetadata(cmd *cobra.Command, args []string) error {
 func _deleteWorkflowMetadata(cmd *cobra.Command, args []string) error {
 	metadataClient := internal.GetMetadataClient()
 	if len(args) == 0 {
-		// Check if stdin has data available
-		stat, err := os.Stdin.Stat()
-		if err != nil {
-			return fmt.Errorf("error checking stdin: %v", err)
-		}
-
-		// If running interactively (no pipe/redirect), show usage
-		if (stat.Mode() & os.ModeCharDevice) != 0 {
-			return cmd.Usage()
-		}
-
-		workflows := readLines()
-		if len(workflows) == 0 {
-			return fmt.Errorf("no workflow data received from stdin")
-		}
-		log.Info("Read ", len(workflows), " from console")
-		r := regexp.MustCompile(`[^\s"]+|"([^"]*)"`)
-		if !yes {
-			// When piped input, auto-confirm since user can't interact
-			fmt.Printf("Auto-confirming deletion of %d workflow(s) from piped input. Use --yes to skip confirmation.\n", len(workflows))
-		}
-		for _, workflow := range workflows {
-			a := r.FindAllString(workflow, -1)
-			if len(a) != 2 {
-				return errors.New("no version specified")
-			}
-			name := a[0]
-			version, err := strconv.Atoi(a[1])
-			if err != nil {
-				return fmt.Errorf("invalid version '%s' for workflow '%s': %v", a[1], name, err)
-			}
-			log.Info("Deleting workflow: ", name, " version: ", version)
-			_, err = metadataClient.UnregisterWorkflowDef(context.Background(), name, int32(version))
-			if err != nil {
-				return parseAPIError(err, fmt.Sprintf("Failed to delete workflow '%s' version %d", name, version))
-			}
-		}
-		return nil
+		return deletePipedWorkflowMetadata(cmd)
 	} else if len(args) == 2 {
 		name := args[0]
-		version, err := strconv.Atoi(args[1])
+		version, err := strconv.ParseInt(args[1], 10, 32)
 		if err != nil {
 			return err
 		}
@@ -506,6 +477,7 @@ func _deleteWorkflowMetadata(cmd *cobra.Command, args []string) error {
 			return nil
 		}
 
+		//nolint:bodyclose // The Conductor SDK consumes and closes the response body.
 		_, err = metadataClient.UnregisterWorkflowDef(context.Background(), name, int32(version))
 		if err != nil {
 			return parseAPIError(err, fmt.Sprintf("Failed to delete workflow '%s' version %d", name, version))
@@ -548,29 +520,14 @@ func parseJSONError(err error, jsonContent string, contextName string) error {
 	}
 
 	// Fallback for other JSON errors
-	return fmt.Errorf("Invalid %s format: %s", contextName, errStr)
+	return fmt.Errorf("invalid %s format: %s", contextName, errStr)
 }
 
 // parseAPIError extracts useful error information from API responses
 func parseAPIError(err error, defaultMsg string) error {
 	errStr := err.Error()
 
-	// Try to extract JSON from error message
-	// Error format: "error: {...}, body: {...}"
-	var jsonStr string
-	if strings.Contains(errStr, "body: {") {
-		// Extract the body part
-		parts := strings.Split(errStr, "body: ")
-		if len(parts) > 1 {
-			jsonStr = parts[1]
-		}
-	} else if strings.Contains(errStr, "error: {") {
-		// Extract the error part
-		parts := strings.Split(errStr, "error: ")
-		if len(parts) > 1 {
-			jsonStr = strings.Split(parts[1], ", body:")[0]
-		}
-	}
+	jsonStr := apiErrorJSON(errStr)
 
 	if jsonStr != "" {
 		// Try to parse the JSON with validation errors
@@ -592,10 +549,10 @@ func parseAPIError(err error, defaultMsg string) error {
 					message = "Authentication failed"
 				}
 				hint := "Please check your authentication settings. Run 'conductor config save' to configure credentials"
-			if envURL := os.Getenv("CONDUCTOR_SERVER_URL"); envURL != "" {
-				hint += fmt.Sprintf("\nNote: Server URL is set via CONDUCTOR_SERVER_URL=%s", envURL)
-			}
-			return fmt.Errorf("%s\n%s", message, hint)
+				if envURL := os.Getenv("CONDUCTOR_SERVER_URL"); envURL != "" {
+					hint += "\nNote: Server URL is set via CONDUCTOR_SERVER_URL=" + envURL
+				}
+				return fmt.Errorf("%s\n%s", message, hint)
 			}
 
 			if errorResponse.Message != "" {
@@ -604,13 +561,15 @@ func parseAPIError(err error, defaultMsg string) error {
 				// Add validation error details if available
 				if len(errorResponse.ValidationErrors) > 0 {
 					message += "\nValidation errors:"
+					var validationDetails strings.Builder
 					for _, validationErr := range errorResponse.ValidationErrors {
 						if validationErr.Path != "" {
-							message += fmt.Sprintf("\n  - %s: %s", validationErr.Path, validationErr.Message)
+							fmt.Fprintf(&validationDetails, "\n  - %s: %s", validationErr.Path, validationErr.Message)
 						} else {
-							message += fmt.Sprintf("\n  - %s", validationErr.Message)
+							validationDetails.WriteString("\n  - " + validationErr.Message)
 						}
 					}
+					message += validationDetails.String()
 				}
 
 				if errorResponse.Status > 0 {
@@ -623,13 +582,13 @@ func parseAPIError(err error, defaultMsg string) error {
 	}
 
 	// Fallback to original error if parsing fails
-	return fmt.Errorf("%s: %v", defaultMsg, err)
+	return fmt.Errorf("%s: %w", defaultMsg, err)
 }
 
 func read() []byte {
 	var b bytes.Buffer
 	in := bufio.NewReader(os.Stdin)
-	defer os.Stdin.Close()
+	defer func() { _ = os.Stdin.Close() }()
 	for {
 		line, err := in.ReadString('\n')
 		if err != nil {
@@ -644,28 +603,10 @@ func read() []byte {
 	return b.Bytes()
 }
 
-func readString() string {
-	var b bytes.Buffer
-	in := bufio.NewReader(os.Stdin)
-	defer os.Stdin.Close()
-	for {
-		line, err := in.ReadString('\n')
-		if err != nil {
-			// If we have a partial line (no newline at EOF), include it
-			if len(line) > 0 {
-				b.WriteString(line)
-			}
-			break
-		}
-		b.WriteString(line)
-	}
-	return b.String()
-}
-
 func readLines() []string {
 	var lines = make([]string, 0)
 	in := bufio.NewReader(os.Stdin)
-	defer os.Stdin.Close()
+	defer func() { _ = os.Stdin.Close() }()
 	for {
 		line, err := in.ReadString('\n')
 		if err != nil {
@@ -724,7 +665,7 @@ func getWorkflowFromJS(js string) (string, error) {
 }
 func parseTimeToEpochMillis(timeStr string) (int64, error) {
 	if timeStr == "" {
-		return 0, fmt.Errorf("empty time string")
+		return 0, errors.New("empty time string")
 	}
 
 	// Try common formats
@@ -760,7 +701,7 @@ func debugSearchWorkflows(freeText, query string, count int32) error {
 	}
 	serverURL = strings.TrimSuffix(serverURL, "/")
 	if !strings.HasSuffix(serverURL, "/api") {
-		serverURL = serverURL + "/api"
+		serverURL += "/api"
 	}
 
 	// Build URL with query parameters
@@ -776,7 +717,7 @@ func debugSearchWorkflows(freeText, query string, count int32) error {
 	searchURL := fmt.Sprintf("%s/workflow/search?%s", serverURL, params.Encode())
 	fmt.Printf("DEBUG: Request URL: %s\n\n", searchURL)
 
-	req, err := http.NewRequest("GET", searchURL, nil)
+	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, searchURL, nil)
 	if err != nil {
 		return fmt.Errorf("failed to create request: %w", err)
 	}
@@ -796,7 +737,7 @@ func debugSearchWorkflows(freeText, query string, count int32) error {
 	if err != nil {
 		return fmt.Errorf("failed to make request: %w", err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	body, err := io.ReadAll(resp.Body)
 	if err != nil {
@@ -807,7 +748,7 @@ func debugSearchWorkflows(freeText, query string, count int32) error {
 	fmt.Printf("DEBUG: Raw Response Body:\n%s\n", string(body))
 
 	// Try to pretty print if it's JSON
-	var jsonData interface{}
+	var jsonData any
 	if err := json.Unmarshal(body, &jsonData); err == nil {
 		prettyJSON, _ := json.MarshalIndent(jsonData, "", "  ")
 		fmt.Printf("\nDEBUG: Pretty JSON:\n%s\n", string(prettyJSON))
@@ -825,50 +766,14 @@ func searchWorkflowExecutions(cmd *cobra.Command, args []string) error {
 	}
 
 	count, _ := cmd.Flags().GetInt32("count")
-	if count > 1000 {
-		//fmt.Println("count exceeds max allowed 1000.  Will only show the first 1000 matching results")
-		//count = 1000
-	} else if count == 0 {
+	if count == 0 {
 		count = 10
 	}
 
-	// Build query dynamically with AND conditions
-	var queryParts []string
-
-	// Workflow name filter
-	workflowName, _ := cmd.Flags().GetString("workflow")
-	if workflowName != "" {
-		queryParts = append(queryParts, "workflowType IN ("+workflowName+")")
+	query, err := workflowSearchQuery(cmd)
+	if err != nil {
+		return err
 	}
-
-	// Status filter
-	status, _ := cmd.Flags().GetString("status")
-	if status != "" {
-		queryParts = append(queryParts, "status IN ("+status+")")
-	}
-
-	// Start time filter (after)
-	startTimeAfter, _ := cmd.Flags().GetString("start-time-after")
-	if startTimeAfter != "" {
-		startTimeAfterMs, err := parseTimeToEpochMillis(startTimeAfter)
-		if err != nil {
-			return fmt.Errorf("invalid start-time-after: %v", err)
-		}
-		queryParts = append(queryParts, "startTime>"+strconv.FormatInt(startTimeAfterMs, 10))
-	}
-
-	// Start time filter (before)
-	startTimeBefore, _ := cmd.Flags().GetString("start-time-before")
-	if startTimeBefore != "" {
-		startTimeBeforeMs, err := parseTimeToEpochMillis(startTimeBefore)
-		if err != nil {
-			return fmt.Errorf("invalid start-time-before: %v", err)
-		}
-		queryParts = append(queryParts, "startTime<"+strconv.FormatInt(startTimeBeforeMs, 10))
-	}
-
-	// Combine all query parts with AND
-	query := strings.Join(queryParts, " AND ")
 
 	// Debug mode: make raw HTTP request to see server response
 	if debug {
@@ -889,6 +794,7 @@ func searchWorkflowExecutions(cmd *cobra.Command, args []string) error {
 		searchOpts.Query = optional.NewString(query)
 	}
 
+	//nolint:bodyclose // The Conductor SDK consumes and closes the response body.
 	results, _, err := workflowClient.Search(context.Background(), &searchOpts)
 	if err != nil {
 		return parseAPIError(err, "Failed to search workflows")
@@ -918,19 +824,13 @@ func searchWorkflowExecutions(cmd *cobra.Command, args []string) error {
 				item.Status,
 			)
 		}
-		csvWriter.Flush()
+		return csvWriter.Flush()
 	default:
 		// Table output
 		fmt.Printf("%-25s %-38s %-30s %-25s %-15s\n", "START TIME", "WORKFLOW ID", "WORKFLOW NAME", "END TIME", "STATUS")
 		for _, item := range results.Results {
-			startTime := item.StartTime
-			if startTime == "" {
-				startTime = "-"
-			}
-			endTime := item.EndTime
-			if endTime == "" {
-				endTime = "-"
-			}
+			startTime := cmp.Or(item.StartTime, "-")
+			endTime := cmp.Or(item.EndTime, "-")
 			fmt.Printf("%-25s %-38s %-30s %-25s %-15s\n",
 				startTime,
 				item.WorkflowId,
@@ -950,7 +850,7 @@ func getWorkflowExecutionStatus(cmd *cobra.Command, args []string) error {
 	}
 	workflowClient := internal.GetWorkflowClient()
 
-	for i := 0; i < len(args); i++ {
+	for i := range args {
 		id := args[i]
 		status, err := resolveWorkflowStatus(workflowClient, id)
 		if err != nil {
@@ -971,6 +871,7 @@ func getWorkflowExecutionStatus(cmd *cobra.Command, args []string) error {
 // rather than serverType — keeps this working even when serverType is
 // misconfigured, and automatically uses the fast path once OSS adds /status.
 func resolveWorkflowStatus(workflowClient *client.WorkflowResourceApiService, id string) (string, error) {
+	//nolint:bodyclose // The Conductor SDK consumes and closes the response body.
 	state, resp, getStateErr := workflowClient.GetWorkflowState(context.Background(), id, true, true)
 	if getStateErr == nil {
 		return state.Status, nil
@@ -978,6 +879,7 @@ func resolveWorkflowStatus(workflowClient *client.WorkflowResourceApiService, id
 
 	if resp != nil && resp.StatusCode == http.StatusNotFound {
 		opts := &client.WorkflowResourceApiGetExecutionStatusOpts{IncludeTasks: optional.NewBool(false)}
+		//nolint:bodyclose // The Conductor SDK consumes and closes the response body.
 		workflow, _, execErr := workflowClient.GetExecutionStatus(context.Background(), id, opts)
 		if execErr != nil {
 			return "", parseAPIError(execErr, fmt.Sprintf("Failed to get workflow status for '%s'", id))
@@ -996,11 +898,12 @@ func getWorkflowExecution(cmd *cobra.Command, args []string) error {
 	workflowClient := internal.GetWorkflowClient()
 
 	full, _ := cmd.Flags().GetBool("complete")
-	for i := 0; i < len(args); i++ {
+	for i := range args {
 		id := args[i]
 		if full {
 
 			options := &client.WorkflowResourceApiGetExecutionStatusOpts{IncludeTasks: optional.NewBool(true)}
+			//nolint:bodyclose // The Conductor SDK consumes and closes the response body.
 			status, _, err := workflowClient.GetExecutionStatus(context.Background(), id, options)
 			if err != nil {
 				return parseAPIError(err, fmt.Sprintf("Failed to get workflow execution for '%s'", id))
@@ -1013,6 +916,7 @@ func getWorkflowExecution(cmd *cobra.Command, args []string) error {
 
 		} else {
 			options := &client.WorkflowResourceApiGetExecutionStatusOpts{IncludeTasks: optional.NewBool(false)}
+			//nolint:bodyclose // The Conductor SDK consumes and closes the response body.
 			status, _, err := workflowClient.GetExecutionStatus(context.Background(), id, options)
 			if err != nil {
 				return parseAPIError(err, fmt.Sprintf("Failed to get workflow execution for '%s'", id))
@@ -1036,12 +940,13 @@ func terminateWorkflow(cmd *cobra.Command, args []string) error {
 		return cmd.Usage()
 	}
 	workflowClient := internal.GetWorkflowClient()
-	for i := 0; i < len(args); i++ {
+	for i := range args {
 		id := args[i]
 		fmt.Println(id)
 		options := &client.WorkflowResourceApiTerminateOpts{
 			Reason: optional.NewString("Terminated by background process"),
 		}
+		//nolint:bodyclose // The Conductor SDK consumes and closes the response body.
 		_, err := workflowClient.Terminate(context.Background(), id, options)
 		if err != nil {
 			fmt.Println("error terminating", id, err.Error())
@@ -1067,24 +972,7 @@ func startWorkflow(cmd *cobra.Command, args []string) error {
 		}
 	}
 
-	var inputJson []byte
-	var err error
-
-	if input != "" {
-		inputJson = []byte(input)
-	} else if inputFile != "" {
-		inputJson, err = os.ReadFile(inputFile)
-		if err != nil {
-			return err
-		}
-	}
-
-	if inputJson == nil {
-		inputJson = []byte("{}")
-	}
-
-	var inputMap map[string]interface{}
-	err = json.Unmarshal(inputJson, &inputMap)
+	inputMap, err := workflowInput(input, inputFile)
 	if err != nil {
 		return err
 	}
@@ -1105,13 +993,14 @@ func startWorkflow(cmd *cobra.Command, args []string) error {
 		waitUntil, _ := cmd.Flags().GetString("wait-until")
 		log.Debug("wait until ", waitUntil)
 
+		//nolint:bodyclose // The Conductor SDK consumes and closes the response body.
 		run, _, execErr := workflowClient.ExecuteWorkflow(context.Background(), request, requestId.String(), workflowName, version, waitUntil)
 		if execErr != nil {
 			return parseAPIError(execErr, "Failed to start workflow")
 		}
 
 		full, _ := cmd.Flags().GetBool("full")
-		var printTarget interface{}
+		var printTarget any
 		if full {
 			printTarget = run
 		} else {
@@ -1134,6 +1023,7 @@ func startWorkflow(cmd *cobra.Command, args []string) error {
 		opts.CorrelationId = optional.NewString(correlationId)
 	}
 
+	//nolint:bodyclose // The Conductor SDK consumes and closes the response body.
 	workflowId, _, startErr := workflowClient.StartWorkflow(cmd.Context(), inputMap, workflowName, opts)
 	if startErr != nil {
 		return parseAPIError(startErr, "Failed to start workflow")
@@ -1148,9 +1038,10 @@ func pauseWorkflow(cmd *cobra.Command, args []string) error {
 	}
 
 	workflowClient := internal.GetWorkflowClient()
-	for i := 0; i < len(args); i++ {
+	for i := range args {
 		id := args[i]
-		_, err := workflowClient.PauseWorkflow(context.Background(), id)
+		//nolint:bodyclose // The Conductor SDK consumes and closes the response body.
+		_, err := workflowClient.Pause(context.Background(), id)
 		if err != nil {
 			fmt.Printf("error pausing workflow %s: %s\n", id, err.Error())
 		} else {
@@ -1167,9 +1058,10 @@ func resumeWorkflow(cmd *cobra.Command, args []string) error {
 	}
 
 	workflowClient := internal.GetWorkflowClient()
-	for i := 0; i < len(args); i++ {
+	for i := range args {
 		id := args[i]
-		_, err := workflowClient.ResumeWorkflow(context.Background(), id)
+		//nolint:bodyclose // The Conductor SDK consumes and closes the response body.
+		_, err := workflowClient.Resume(context.Background(), id)
 		if err != nil {
 			fmt.Printf("error resuming workflow %s: %s\n", id, err.Error())
 		} else {
@@ -1188,7 +1080,7 @@ func deleteWorkflowExecution(cmd *cobra.Command, args []string) error {
 	archive, _ := cmd.Flags().GetBool("archive")
 
 	workflowClient := internal.GetWorkflowClient()
-	for i := 0; i < len(args); i++ {
+	for i := range args {
 		workflowId := args[i]
 
 		// Confirm deletion
@@ -1198,8 +1090,10 @@ func deleteWorkflowExecution(cmd *cobra.Command, args []string) error {
 		}
 
 		options := &client.WorkflowResourceApiDeleteOpts{
+			//nolint:staticcheck // Preserve the archive query flag for servers that still support it.
 			ArchiveWorkflow: optional.NewBool(archive),
 		}
+		//nolint:bodyclose // The Conductor SDK consumes and closes the response body.
 		_, err := workflowClient.Delete(context.Background(), workflowId, options)
 		if err != nil {
 			fmt.Printf("error deleting workflow execution %s: %s\n", workflowId, err.Error())
@@ -1219,12 +1113,13 @@ func restartWorkflow(cmd *cobra.Command, args []string) error {
 	useLatest, _ := cmd.Flags().GetBool("use-latest")
 
 	workflowClient := internal.GetWorkflowClient()
-	for i := 0; i < len(args); i++ {
+	for i := range args {
 		workflowId := args[i]
 
 		options := &client.WorkflowResourceApiRestartOpts{
 			UseLatestDefinitions: optional.NewBool(useLatest),
 		}
+		//nolint:bodyclose // The Conductor SDK consumes and closes the response body.
 		_, err := workflowClient.Restart(context.Background(), workflowId, options)
 		if err != nil {
 			fmt.Printf("error restarting workflow %s: %s\n", workflowId, err.Error())
@@ -1244,12 +1139,13 @@ func retryWorkflow(cmd *cobra.Command, args []string) error {
 	resumeSubworkflowTasks, _ := cmd.Flags().GetBool("resume-subworkflow-tasks")
 
 	workflowClient := internal.GetWorkflowClient()
-	for i := 0; i < len(args); i++ {
+	for i := range args {
 		workflowId := args[i]
 
 		options := &client.WorkflowResourceApiRetryOpts{
 			ResumeSubworkflowTasks: optional.NewBool(resumeSubworkflowTasks),
 		}
+		//nolint:bodyclose // The Conductor SDK consumes and closes the response body.
 		_, err := workflowClient.Retry(context.Background(), workflowId, options)
 		if err != nil {
 			fmt.Printf("error retrying workflow %s: %s\n", workflowId, err.Error())
@@ -1272,20 +1168,20 @@ func skipTask(cmd *cobra.Command, args []string) error {
 	taskInput, _ := cmd.Flags().GetString("task-input")
 	taskOutput, _ := cmd.Flags().GetString("task-output")
 
-	var inputMap map[string]interface{}
-	var outputMap map[string]interface{}
+	var inputMap map[string]any
+	var outputMap map[string]any
 
 	if taskInput != "" {
 		err := json.Unmarshal([]byte(taskInput), &inputMap)
 		if err != nil {
-			return fmt.Errorf("invalid task-input JSON: %v", err)
+			return fmt.Errorf("invalid task-input JSON: %w", err)
 		}
 	}
 
 	if taskOutput != "" {
 		err := json.Unmarshal([]byte(taskOutput), &outputMap)
 		if err != nil {
-			return fmt.Errorf("invalid task-output JSON: %v", err)
+			return fmt.Errorf("invalid task-output JSON: %w", err)
 		}
 	}
 
@@ -1295,9 +1191,10 @@ func skipTask(cmd *cobra.Command, args []string) error {
 	}
 
 	workflowClient := internal.GetWorkflowClient()
+	//nolint:bodyclose // The Conductor SDK consumes and closes the response body.
 	_, err := workflowClient.SkipTaskFromWorkflow(context.Background(), workflowId, taskReferenceName, skipTaskRequest)
 	if err != nil {
-		return fmt.Errorf("error skipping task %s in workflow %s: %v", taskReferenceName, workflowId, err)
+		return fmt.Errorf("error skipping task %s in workflow %s: %w", taskReferenceName, workflowId, err)
 	}
 
 	fmt.Printf("task %s in workflow %s skipped successfully\n", taskReferenceName, workflowId)
@@ -1315,20 +1212,20 @@ func rerunWorkflow(cmd *cobra.Command, args []string) error {
 	taskInput, _ := cmd.Flags().GetString("task-input")
 	workflowInput, _ := cmd.Flags().GetString("workflow-input")
 
-	var taskInputMap map[string]interface{}
-	var workflowInputMap map[string]interface{}
+	var taskInputMap map[string]any
+	var workflowInputMap map[string]any
 
 	if taskInput != "" {
 		err := json.Unmarshal([]byte(taskInput), &taskInputMap)
 		if err != nil {
-			return fmt.Errorf("invalid task-input JSON: %v", err)
+			return fmt.Errorf("invalid task-input JSON: %w", err)
 		}
 	}
 
 	if workflowInput != "" {
 		err := json.Unmarshal([]byte(workflowInput), &workflowInputMap)
 		if err != nil {
-			return fmt.Errorf("invalid workflow-input JSON: %v", err)
+			return fmt.Errorf("invalid workflow-input JSON: %w", err)
 		}
 	}
 
@@ -1341,9 +1238,10 @@ func rerunWorkflow(cmd *cobra.Command, args []string) error {
 	}
 
 	workflowClient := internal.GetWorkflowClient()
+	//nolint:bodyclose // The Conductor SDK consumes and closes the response body.
 	newWorkflowId, _, err := workflowClient.Rerun(context.Background(), rerunRequest, workflowId)
 	if err != nil {
-		return fmt.Errorf("error rerunning workflow %s: %v", workflowId, err)
+		return fmt.Errorf("error rerunning workflow %s: %w", workflowId, err)
 	}
 
 	fmt.Println(newWorkflowId)
@@ -1359,16 +1257,16 @@ func jumpToTask(cmd *cobra.Command, args []string) error {
 	taskReferenceName := args[1]
 	taskInput, _ := cmd.Flags().GetString("task-input")
 
-	var inputMap map[string]interface{}
+	var inputMap map[string]any
 	if taskInput != "" {
 		err := json.Unmarshal([]byte(taskInput), &inputMap)
 		if err != nil {
-			return fmt.Errorf("invalid task-input JSON: %v", err)
+			return fmt.Errorf("invalid task-input JSON: %w", err)
 		}
 	}
 
 	if inputMap == nil {
-		inputMap = make(map[string]interface{})
+		inputMap = make(map[string]any)
 	}
 
 	opts := &client.WorkflowResourceApiJumpToTaskOpts{
@@ -1376,9 +1274,10 @@ func jumpToTask(cmd *cobra.Command, args []string) error {
 	}
 
 	workflowClient := internal.GetWorkflowClient()
+	//nolint:bodyclose // The Conductor SDK consumes and closes the response body.
 	_, err := workflowClient.JumpToTask(context.Background(), inputMap, workflowId, opts)
 	if err != nil {
-		return fmt.Errorf("error jumping to task %s in workflow %s: %v", taskReferenceName, workflowId, err)
+		return fmt.Errorf("error jumping to task %s in workflow %s: %w", taskReferenceName, workflowId, err)
 	}
 
 	fmt.Printf("workflow %s jumped to task %s successfully\n", workflowId, taskReferenceName)
@@ -1405,10 +1304,10 @@ func updateWorkflowState(cmd *cobra.Command, args []string) error {
 	stateUpdate := model.WorkflowStateUpdate{}
 
 	if variables != "" {
-		var varsMap map[string]interface{}
+		var varsMap map[string]any
 		err := json.Unmarshal([]byte(variables), &varsMap)
 		if err != nil {
-			return fmt.Errorf("invalid variables JSON: %v", err)
+			return fmt.Errorf("invalid variables JSON: %w", err)
 		}
 		stateUpdate.Variables = varsMap
 	}
@@ -1417,7 +1316,7 @@ func updateWorkflowState(cmd *cobra.Command, args []string) error {
 		var taskResult model.TaskResult
 		err := json.Unmarshal([]byte(taskUpdates), &taskResult)
 		if err != nil {
-			return fmt.Errorf("invalid task-updates JSON: %v", err)
+			return fmt.Errorf("invalid task-updates JSON: %w", err)
 		}
 		stateUpdate.TaskResult = &taskResult
 	}
@@ -1428,16 +1327,16 @@ func updateWorkflowState(cmd *cobra.Command, args []string) error {
 	}
 
 	workflowClient := internal.GetWorkflowClient()
+	//nolint:bodyclose // The Conductor SDK consumes and closes the response body.
 	workflow, _, err := workflowClient.UpdateWorkflowAndTaskState(context.Background(), stateUpdate, requestId, workflowId, opts)
 	if err != nil {
-		return fmt.Errorf("error updating workflow state for %s: %v", workflowId, err)
+		return fmt.Errorf("error updating workflow state for %s: %w", workflowId, err)
 	}
 
 	data, _ := json.MarshalIndent(workflow, "", "   ")
 	fmt.Println(string(data))
 	return nil
 }
-
 
 func init() {
 	rootCmd.AddCommand(workflowCmd)
@@ -1517,4 +1416,137 @@ func init() {
 		jumpExecutionCmd,
 		updateStateExecutionCmd,
 	)
+}
+
+func apiErrorJSON(errStr string) string {
+	// Try to extract JSON from error message
+	// Error format: "error: {...}, body: {...}"
+	var jsonStr string
+	if strings.Contains(errStr, "body: {") {
+		// Extract the body part
+		parts := strings.Split(errStr, "body: ")
+		if len(parts) > 1 {
+			jsonStr = parts[1]
+		}
+	} else if strings.Contains(errStr, "error: {") {
+		// Extract the error part
+		parts := strings.Split(errStr, "error: ")
+		if len(parts) > 1 {
+			jsonStr = strings.Split(parts[1], ", body:")[0]
+		}
+	}
+
+	return jsonStr
+}
+
+func deletePipedWorkflowMetadata(cmd *cobra.Command) error {
+	metadataClient := internal.GetMetadataClient()
+	// Check if stdin has data available
+	stat, err := os.Stdin.Stat()
+	if err != nil {
+		return fmt.Errorf("error checking stdin: %w", err)
+	}
+
+	// If running interactively (no pipe/redirect), show usage
+	if (stat.Mode() & os.ModeCharDevice) != 0 {
+		return cmd.Usage()
+	}
+
+	workflows := readLines()
+	if len(workflows) == 0 {
+		return errors.New("no workflow data received from stdin")
+	}
+	log.Info("Read ", len(workflows), " from console")
+	r := regexp.MustCompile(`[^\s"]+|"([^"]*)"`)
+	if !yes {
+		// When piped input, auto-confirm since user can't interact
+		fmt.Printf("Auto-confirming deletion of %d workflow(s) from piped input. Use --yes to skip confirmation.\n", len(workflows))
+	}
+	for _, workflow := range workflows {
+		a := r.FindAllString(workflow, -1)
+		if len(a) != 2 {
+			return errors.New("no version specified")
+		}
+		name := a[0]
+		version, err := strconv.ParseInt(a[1], 10, 32)
+		if err != nil {
+			return fmt.Errorf("invalid version '%s' for workflow '%s': %w", a[1], name, err)
+		}
+		log.Info("Deleting workflow: ", name, " version: ", version)
+		//nolint:bodyclose // The Conductor SDK consumes and closes the response body.
+		_, err = metadataClient.UnregisterWorkflowDef(context.Background(), name, int32(version))
+		if err != nil {
+			return parseAPIError(err, fmt.Sprintf("Failed to delete workflow '%s' version %d", name, version))
+		}
+	}
+	return nil
+}
+
+func workflowSearchQuery(cmd *cobra.Command) (string, error) {
+	// Build query dynamically with AND conditions
+	var queryParts []string
+
+	// Workflow name filter
+	workflowName, _ := cmd.Flags().GetString("workflow")
+	if workflowName != "" {
+		queryParts = append(queryParts, "workflowType IN ("+workflowName+")")
+	}
+
+	// Status filter
+	status, _ := cmd.Flags().GetString("status")
+	if status != "" {
+		queryParts = append(queryParts, "status IN ("+status+")")
+	}
+
+	// Start time filter (after)
+	startTimeAfter, _ := cmd.Flags().GetString("start-time-after")
+	if startTimeAfter != "" {
+		startTimeAfterMs, err := parseTimeToEpochMillis(startTimeAfter)
+		if err != nil {
+			return "", fmt.Errorf("invalid start-time-after: %w", err)
+		}
+		queryParts = append(queryParts, "startTime>"+strconv.FormatInt(startTimeAfterMs, 10))
+	}
+
+	// Start time filter (before)
+	startTimeBefore, _ := cmd.Flags().GetString("start-time-before")
+	if startTimeBefore != "" {
+		startTimeBeforeMs, err := parseTimeToEpochMillis(startTimeBefore)
+		if err != nil {
+			return "", fmt.Errorf("invalid start-time-before: %w", err)
+		}
+		queryParts = append(queryParts, "startTime<"+strconv.FormatInt(startTimeBeforeMs, 10))
+	}
+
+	// Combine all query parts with AND
+	query := strings.Join(queryParts, " AND ")
+
+	return query, nil
+}
+
+func workflowInput(input, inputFile string) (map[string]any, error) {
+	var inputJson []byte
+	var err error
+
+	if input != "" {
+		inputJson = []byte(input)
+	} else if inputFile != "" {
+		// #nosec G304 -- The CLI reads a file selected by the local user.
+		inputJson, err = os.ReadFile(inputFile)
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if inputJson == nil {
+		inputJson = []byte("{}")
+	}
+
+	var inputMap map[string]any
+	err = json.Unmarshal(inputJson, &inputMap)
+	if err != nil {
+		return nil, err
+	}
+
+	return inputMap, nil
 }

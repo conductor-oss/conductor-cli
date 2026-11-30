@@ -15,6 +15,7 @@ package transport
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -78,11 +79,15 @@ func TestDoNormalizesServerError(t *testing.T) {
 	defer srv.Close()
 
 	c := Config{BaseURL: srv.URL}
-	_, err := c.Do(context.Background(), http.MethodGet, "/api/agent/x", nil, nil)
+	resp, err := c.Do(context.Background(), http.MethodGet, "/api/agent/x", nil, nil)
+	if resp != nil {
+		_ = resp.Body.Close()
+	}
 	if err == nil {
 		t.Fatal("expected an error for a 404 response")
 	}
-	apiErr, ok := err.(*APIError)
+	apiErr := &APIError{}
+	ok := errors.As(err, &apiErr)
 	if !ok {
 		t.Fatalf("error type = %T, want *APIError", err)
 	}

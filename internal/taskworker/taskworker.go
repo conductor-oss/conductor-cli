@@ -72,10 +72,10 @@ type Task struct {
 // The json tags exist because --verbose prints a Result back to the user, and that
 // output was previously the stdio worker's own lowercase, omitempty-tagged shape.
 type Result struct {
-	Status Status                 `json:"status"`
-	Output map[string]interface{} `json:"output,omitempty"`
-	Logs   []string               `json:"logs,omitempty"`
-	Reason string                 `json:"reason,omitempty"`
+	Status Status         `json:"status"`
+	Output map[string]any `json:"output,omitempty"`
+	Logs   []string       `json:"logs,omitempty"`
+	Reason string         `json:"reason,omitempty"`
 }
 
 // Failure builds a Result for the common shape: FAILED with a reason and no output.
@@ -191,7 +191,7 @@ func (w *Worker) runBatch(ctx context.Context, polled []PolledTask, h Handler) {
 		}(p)
 	}
 
-	for i := 0; i < pending; i++ {
+	for range pending {
 		<-done
 	}
 }

@@ -20,6 +20,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	neturl "net/url"
 	"os"
 	"regexp"
@@ -64,24 +65,7 @@ func init() { rootCmd.AddCommand(newIntegrationCommand()) }
 func newIntegrationCommand() *cobra.Command {
 	group := &cobra.Command{Use: "integration", Short: "Discover and manage Orkes Conductor integrations", GroupID: "conductor"}
 	add := func(use, help string, args cobra.PositionalArgs, run func(*cobra.Command, []string) (any, error)) *cobra.Command {
-		c := &cobra.Command{Use: use, Short: help, Args: args, SilenceUsage: true, RunE: func(c *cobra.Command, a []string) error {
-			if !isEnterpriseServer() {
-				return errors.New("Connected Apps are not supported in OSS Conductor. If this profile points to Orkes Conductor, use --server-type Enterprise or set CONDUCTOR_SERVER_TYPE=Enterprise.")
-			}
-			v, err := run(c, a)
-			if err != nil {
-				return err
-			}
-			if v == nil {
-				return nil
-			}
-			if rows, ok := v.([]connectionSummary); ok {
-				return writeConnectionSummaries(c, rows)
-			}
-			enc := json.NewEncoder(c.OutOrStdout())
-			enc.SetIndent("", "  ")
-			return enc.Encode(v)
-		}}
+		c := newIntegrationSubcommand(use, help, args, run)
 		group.AddCommand(c)
 		return c
 	}
@@ -136,36 +120,7 @@ func newIntegrationCommand() *cobra.Command {
 			Configured []string `json:"configuredFields"`
 		}{r.connectionSummary, keys}, err
 	})
-	ops := add("operations [connection]", "List operations or inspect an operation schema", cobra.MaximumNArgs(1), func(c *cobra.Command, a []string) (any, error) {
-		t, _ := c.Flags().GetString("type")
-		if (t == "") == (len(a) == 0) {
-			return nil, fmt.Errorf("specify one connection or --type")
-		}
-		var rows []catalogOperation
-		var err error
-		if t != "" {
-			var d providerDefinition
-			err = internal.Transport().DoJSON(c.Context(), "GET", "/integrations/def/"+neturl.PathEscape(t), nil, &d)
-			rows = d.APIs
-		} else {
-			err = internal.Transport().DoJSON(c.Context(), "GET", "/integrations/"+neturl.PathEscape(a[0])+"/def/apis", nil, &rows)
-		}
-		if err != nil {
-			return nil, err
-		}
-		name, _ := c.Flags().GetString("name")
-		for i, r := range rows {
-			if name != "" && r.API == name {
-				return r, nil
-			}
-			rows[i].Input = nil
-			rows[i].Output = nil
-		}
-		if name != "" {
-			return nil, fmt.Errorf("unknown operation %q", name)
-		}
-		return rows, nil
-	})
+	ops := add("operations [connection]", "List operations or inspect an operation schema", cobra.MaximumNArgs(1), integrationOperations)
 	ops.Long = "List operations for a provider type (--type) or for a saved connection (positional argument). Supply exactly one. Add --name with an exact operation name to show its input and output schemas."
 	ops.Example = `  conductor integration operations --type stripe
   conductor integration operations payments-test
@@ -228,17 +183,18 @@ func writeConnectionSummaries(c *cobra.Command, rows []connectionSummary) error 
 }
 
 func connectionInput(c *cobra.Command, a []string, body *map[string]json.RawMessage) error {
-	var input io.Reader = c.InOrStdin()
+	input := c.InOrStdin()
 	file, _ := c.Flags().GetString("file")
 	if len(a) > 0 && file != "" {
-		return fmt.Errorf("use either JSON or --file")
+		return errors.New("use either JSON or --file")
 	}
 	if file != "" {
+		// #nosec G304 -- The CLI reads a file selected by the local user.
 		f, err := os.Open(file)
 		if err != nil {
 			return err
 		}
-		defer f.Close()
+		defer func() { _ = f.Close() }()
 		input = f
 	} else if len(a) > 0 {
 		input = strings.NewReader(a[0])
@@ -248,7 +204,7 @@ func connectionInput(c *cobra.Command, a []string, body *map[string]json.RawMess
 		return err
 	}
 	if json.Unmarshal(data, body) != nil || *body == nil {
-		return fmt.Errorf("expected a JSON object")
+		return errors.New("expected a JSON object")
 	}
 	raw, ok := (*body)["configuration"]
 	if !ok {
@@ -257,10 +213,10 @@ func connectionInput(c *cobra.Command, a []string, body *map[string]json.RawMess
 	var fields map[string]any
 	decoder := json.NewDecoder(bytes.NewReader(raw))
 	decoder.UseNumber()
-	if err := decoder.Decode(&fields); err != nil {
+	if err = decoder.Decode(&fields); err != nil {
 		return errors.New("configuration must be an object")
 	}
-	if _, err := resolveIntegrationEnv(fields, "configuration"); err != nil {
+	if _, err = resolveIntegrationEnv(fields, "configuration"); err != nil {
 		return err
 	}
 	(*body)["configuration"], err = json.Marshal(fields)
@@ -325,34 +281,20 @@ func createConnection(c *cobra.Command, a []string) (any, error) {
 	var name, t string
 	if json.Unmarshal(body["name"], &name) != nil || json.Unmarshal(body["type"], &t) != nil ||
 		strings.TrimSpace(name) == "" || strings.TrimSpace(t) == "" {
-		return nil, fmt.Errorf("name and type required")
+		return nil, errors.New("name and type required")
 	}
 	client := internal.Transport()
 	path := integrationPath(name)
 	err := client.DoJSON(c.Context(), "GET", path, nil, nil)
 	if err == nil {
-		return nil, fmt.Errorf("integration already exists")
+		return nil, errors.New("integration already exists")
 	}
 	var apiErr *transport.APIError
 	if !errors.As(err, &apiErr) || apiErr.Status != 404 {
 		return nil, integrationRequestError("creation", t, err)
 	}
-	var category string
-	if raw := body["category"]; raw != nil && json.Unmarshal(raw, &category) != nil {
-		return nil, errors.New("category must be a string")
-	}
-	if strings.TrimSpace(category) == "" {
-		var definition connectionSummary
-		if err := client.DoJSON(c.Context(), "GET", "/integrations/def/"+neturl.PathEscape(t), nil, &definition); err != nil {
-			return nil, integrationRequestError("definition lookup", t, err)
-		}
-		if strings.TrimSpace(definition.Category) == "" {
-			return nil, fmt.Errorf("registered definition for %q has no category", t)
-		}
-		body["category"], err = json.Marshal(definition.Category)
-		if err != nil {
-			return nil, err
-		}
+	if err = resolveConnectionCategory(c, body, t); err != nil {
+		return nil, err
 	}
 	if err := client.DoJSON(c.Context(), "POST", path, body, nil); err != nil {
 		return nil, integrationRequestError("creation", t, err)
@@ -383,7 +325,7 @@ func updateConnection(c *cobra.Command, args []string) (any, error) {
 		return nil, integrationRequestError("update", "", err)
 	}
 	if saved.Type == "" || saved.Category == "" {
-		return nil, fmt.Errorf("incomplete saved integration")
+		return nil, errors.New("incomplete saved integration")
 	}
 	if err := saved.applyPatch(patch); err != nil {
 		return nil, err
@@ -408,32 +350,105 @@ func integrationRequestError(action, providerType string, err error) error {
 
 func (saved *savedConnection) applyPatch(patch map[string]json.RawMessage) error {
 	if len(patch) == 0 {
-		return fmt.Errorf("no integration changes supplied")
+		return errors.New("no integration changes supplied")
 	}
 	for field, value := range patch {
 		switch field {
 		case "description":
 			if string(value) == "null" || json.Unmarshal(value, &saved.Description) != nil {
-				return fmt.Errorf("description must be a string")
+				return errors.New("description must be a string")
 			}
 		case "enabled":
 			if string(value) == "null" || json.Unmarshal(value, &saved.Enabled) != nil {
-				return fmt.Errorf("enabled must be a boolean")
+				return errors.New("enabled must be a boolean")
 			}
 		case "configuration":
 			var fields map[string]json.RawMessage
 			if json.Unmarshal(value, &fields) != nil || len(fields) == 0 {
-				return fmt.Errorf("configuration must contain fields to update")
+				return errors.New("configuration must contain fields to update")
 			}
 			if saved.Configuration == nil {
 				saved.Configuration = make(map[string]json.RawMessage)
 			}
-			for key, replacement := range fields {
-				saved.Configuration[key] = replacement
-			}
+			maps.Copy(saved.Configuration, fields)
 		default:
-			return fmt.Errorf("only description, enabled and configuration can be updated")
+			return errors.New("only description, enabled and configuration can be updated")
 		}
+	}
+	return nil
+}
+
+func newIntegrationSubcommand(use, help string, args cobra.PositionalArgs, run func(*cobra.Command, []string) (any, error)) *cobra.Command {
+	c := &cobra.Command{Use: use, Short: help, Args: args, SilenceUsage: true, RunE: func(c *cobra.Command, a []string) error {
+		if !isEnterpriseServer() {
+			return errors.New("connected apps are not supported in OSS Conductor. If this profile points to Orkes Conductor, use --server-type Enterprise or set CONDUCTOR_SERVER_TYPE=Enterprise")
+		}
+		v, err := run(c, a)
+		if err != nil {
+			return err
+		}
+		if v == nil {
+			return nil
+		}
+		if rows, ok := v.([]connectionSummary); ok {
+			return writeConnectionSummaries(c, rows)
+		}
+		enc := json.NewEncoder(c.OutOrStdout())
+		enc.SetIndent("", "  ")
+		return enc.Encode(v)
+	}}
+	return c
+}
+
+func integrationOperations(c *cobra.Command, a []string) (any, error) {
+	t, _ := c.Flags().GetString("type")
+	if (t == "") == (len(a) == 0) {
+		return nil, errors.New("specify one connection or --type")
+	}
+	var rows []catalogOperation
+	var err error
+	if t != "" {
+		var d providerDefinition
+		err = internal.Transport().DoJSON(c.Context(), "GET", "/integrations/def/"+neturl.PathEscape(t), nil, &d)
+		rows = d.APIs
+	} else {
+		err = internal.Transport().DoJSON(c.Context(), "GET", "/integrations/"+neturl.PathEscape(a[0])+"/def/apis", nil, &rows)
+	}
+	if err != nil {
+		return nil, err
+	}
+	name, _ := c.Flags().GetString("name")
+	for i, r := range rows {
+		if name != "" && r.API == name {
+			return r, nil
+		}
+		rows[i].Input = nil
+		rows[i].Output = nil
+	}
+	if name != "" {
+		return nil, fmt.Errorf("unknown operation %q", name)
+	}
+	return rows, nil
+}
+
+func resolveConnectionCategory(c *cobra.Command, body map[string]json.RawMessage, t string) error {
+	var category string
+	if raw := body["category"]; raw != nil && json.Unmarshal(raw, &category) != nil {
+		return errors.New("category must be a string")
+	}
+	if strings.TrimSpace(category) == "" {
+		var definition connectionSummary
+		if err := internal.Transport().DoJSON(c.Context(), "GET", "/integrations/def/"+neturl.PathEscape(t), nil, &definition); err != nil {
+			return integrationRequestError("definition lookup", t, err)
+		}
+		if strings.TrimSpace(definition.Category) == "" {
+			return fmt.Errorf("registered definition for %q has no category", t)
+		}
+		encoded, err := json.Marshal(definition.Category)
+		if err != nil {
+			return err
+		}
+		body["category"] = encoded
 	}
 	return nil
 }

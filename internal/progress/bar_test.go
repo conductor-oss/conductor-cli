@@ -33,7 +33,6 @@ func TestProgressBarKnownTotal(t *testing.T) {
 	var buf bytes.Buffer
 	bar := NewProgressBar(100, "Test")
 	bar.w = &buf
-	bar.lastRender = bar.lastRender // ensure zero time triggers render
 
 	bar.Add(50)
 	bar.Finish()

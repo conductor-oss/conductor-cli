@@ -19,11 +19,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"golang.org/x/term"
 	"io"
 	"os"
 	"strings"
 	"text/tabwriter"
+
+	"golang.org/x/term"
 
 	"github.com/conductor-oss/conductor-cli/internal/cliconfig"
 	"github.com/spf13/cobra"
@@ -70,7 +71,7 @@ Examples:
 		// An empty answer means the default config rather than an error (#98).
 		if profileName == "" && !cmd.Flags().Changed("profile") {
 			reader := bufio.NewReader(os.Stdin)
-			fmt.Fprintf(os.Stdout, "Profile name (empty for default): ")
+			_, _ = fmt.Fprintf(os.Stdout, "Profile name (empty for default): ")
 			input, _ := reader.ReadString('\n')
 			profileName = strings.TrimSpace(input)
 		}
@@ -80,7 +81,7 @@ Examples:
 			return fmt.Errorf("failed to save config: %w", err)
 		}
 
-		fmt.Fprintf(os.Stdout, "✓ Configuration saved to %s\n", configPath)
+		_, _ = fmt.Fprintf(os.Stdout, "✓ Configuration saved to %s\n", configPath)
 		return nil
 	},
 	SilenceUsage: true,
@@ -105,7 +106,7 @@ Examples:
 		}
 
 		// Check if config directory exists
-		if _, err := os.Stat(configDir); os.IsNotExist(err) {
+		if _, err = os.Stat(configDir); os.IsNotExist(err) {
 			fmt.Println("No configuration files found")
 			return nil
 		}
@@ -190,7 +191,7 @@ Examples:
 		// Deleting always names its target; an empty name is too easy to hit by
 		// accident.
 		if profileName == "" {
-			return fmt.Errorf("profile name is required (use positional argument or --profile flag, or 'default' for the default config)")
+			return errors.New("profile name is required (use positional argument or --profile flag, or 'default' for the default config)")
 		}
 
 		configPath := cliconfig.Resolve(configDir, profileName)
@@ -203,14 +204,14 @@ Examples:
 		// Ask for confirmation unless -y flag is set
 		if !yes {
 			reader := bufio.NewReader(os.Stdin)
-			fmt.Fprintf(os.Stdout, "Are you sure you want to delete %s? [y/N]: ", configPath)
+			_, _ = fmt.Fprintf(os.Stdout, "Are you sure you want to delete %s? [y/N]: ", configPath)
 			response, err := reader.ReadString('\n')
 			if err != nil {
 				return err
 			}
 			response = strings.ToLower(strings.TrimSpace(response))
 			if response != "y" && response != "yes" {
-				fmt.Fprintf(os.Stdout, "Deletion cancelled\n")
+				_, _ = fmt.Fprintf(os.Stdout, "Deletion cancelled\n")
 				return nil
 			}
 		}
@@ -220,7 +221,7 @@ Examples:
 			return fmt.Errorf("failed to delete config file: %w", err)
 		}
 
-		fmt.Fprintf(os.Stdout, "✓ Configuration deleted: %s\n", configPath)
+		_, _ = fmt.Fprintf(os.Stdout, "✓ Configuration deleted: %s\n", configPath)
 		return nil
 	},
 	SilenceUsage: true,
@@ -228,6 +229,8 @@ Examples:
 
 // interactiveSaveConfig prompts for settings and writes profileName's config
 // file, returning the path. An empty name and "default" both write config.yaml.
+//
+//nolint:gocyclo // Interactive prompts, credential preservation, and file writes need a separate redesign.
 func interactiveSaveConfig(profileName string) (string, error) {
 	configDir, err := cliconfig.Dir()
 	if err != nil {
@@ -235,7 +238,7 @@ func interactiveSaveConfig(profileName string) (string, error) {
 	}
 
 	// Create config directory if it doesn't exist
-	if err := os.MkdirAll(configDir, 0755); err != nil {
+	if err = os.MkdirAll(configDir, 0700); err != nil {
 		return "", err
 	}
 
@@ -243,9 +246,11 @@ func interactiveSaveConfig(profileName string) (string, error) {
 
 	// Load existing config if it exists
 	existingConfig := make(map[string]string)
-	if data, err := os.ReadFile(configPath); err == nil {
-		var rawConfig map[string]interface{}
-		if err := yaml.Unmarshal(data, &rawConfig); err == nil {
+	var data []byte
+	// #nosec G304 -- The CLI reads a file selected by the local user.
+	if data, err = os.ReadFile(configPath); err == nil {
+		var rawConfig map[string]any
+		if err = yaml.Unmarshal(data, &rawConfig); err == nil {
 			for k, v := range rawConfig {
 				if str, ok := v.(string); ok {
 					existingConfig[k] = str
@@ -261,7 +266,7 @@ func interactiveSaveConfig(profileName string) (string, error) {
 	if serverDefault == "" {
 		serverDefault = "http://localhost:8080/api"
 	}
-	fmt.Fprintf(os.Stdout, "Server URL [%s]: ", serverDefault)
+	_, _ = fmt.Fprintf(os.Stdout, "Server URL [%s]: ", serverDefault)
 	serverInput, _ := reader.ReadString('\n')
 	serverInput = strings.TrimSpace(serverInput)
 	server := serverDefault
@@ -274,7 +279,7 @@ func interactiveSaveConfig(profileName string) (string, error) {
 	if serverTypeDefault == "" {
 		serverTypeDefault = "OSS"
 	}
-	fmt.Fprintf(os.Stdout, "Server type (OSS/Enterprise) [%s]: ", serverTypeDefault)
+	_, _ = fmt.Fprintf(os.Stdout, "Server type (OSS/Enterprise) [%s]: ", serverTypeDefault)
 	serverTypeInput, _ := reader.ReadString('\n')
 	serverTypeInput = strings.TrimSpace(serverTypeInput)
 	serverType := serverTypeDefault
@@ -286,12 +291,12 @@ func interactiveSaveConfig(profileName string) (string, error) {
 
 	// Only prompt for authentication when using Enterprise server
 	if strings.EqualFold(serverType, "OSS") {
-		fmt.Fprintf(os.Stdout, "\nNo authentication required for OSS Conductor.\n")
+		_, _ = fmt.Fprintf(os.Stdout, "\nNo authentication required for OSS Conductor.\n")
 	} else {
 		// Prompt for auth method
-		fmt.Fprintf(os.Stdout, "\nAuthentication method:\n")
-		fmt.Fprintf(os.Stdout, "  1. API Key + Secret\n")
-		fmt.Fprintf(os.Stdout, "  2. Auth Token\n")
+		_, _ = fmt.Fprintf(os.Stdout, "\nAuthentication method:\n")
+		_, _ = fmt.Fprintf(os.Stdout, "  1. API Key + Secret\n")
+		_, _ = fmt.Fprintf(os.Stdout, "  2. Auth Token\n")
 
 		// Determine default auth method based on existing config
 		defaultAuthMethod := "1"
@@ -299,7 +304,7 @@ func interactiveSaveConfig(profileName string) (string, error) {
 			defaultAuthMethod = "2"
 		}
 
-		fmt.Fprintf(os.Stdout, "Choose [%s]: ", defaultAuthMethod)
+		_, _ = fmt.Fprintf(os.Stdout, "Choose [%s]: ", defaultAuthMethod)
 		authMethodInput, _ := reader.ReadString('\n')
 		authMethodInput = strings.TrimSpace(authMethodInput)
 		authMethod := defaultAuthMethod
@@ -313,7 +318,7 @@ func interactiveSaveConfig(profileName string) (string, error) {
 			if authKeyDefault != "" {
 				authKeyDefault = "****" // Mask existing key
 			}
-			fmt.Fprintf(os.Stdout, "API Key [%s]: ", authKeyDefault)
+			_, _ = fmt.Fprintf(os.Stdout, "API Key [%s]: ", authKeyDefault)
 			authKeyInput, _ := reader.ReadString('\n')
 			authKeyInput = strings.TrimSpace(authKeyInput)
 			if authKeyInput != "" {
@@ -326,7 +331,7 @@ func interactiveSaveConfig(profileName string) (string, error) {
 			if authSecretDefault != "" {
 				authSecretDefault = "****" // Mask existing secret
 			}
-			fmt.Fprintf(os.Stdout, "API Secret [%s]: ", authSecretDefault)
+			_, _ = fmt.Fprintf(os.Stdout, "API Secret [%s]: ", authSecretDefault)
 			authSecretInput, _ := reader.ReadString('\n')
 			authSecretInput = strings.TrimSpace(authSecretInput)
 			if authSecretInput != "" {
@@ -340,7 +345,7 @@ func interactiveSaveConfig(profileName string) (string, error) {
 			if authTokenDefault != "" {
 				authTokenDefault = "****" // Mask existing token
 			}
-			fmt.Fprintf(os.Stdout, "Auth Token [%s]: ", authTokenDefault)
+			_, _ = fmt.Fprintf(os.Stdout, "Auth Token [%s]: ", authTokenDefault)
 			authTokenInput, _ := ReadLineRaw(8192)
 			fmt.Println()
 			authTokenInput = strings.TrimSpace(authTokenInput)
@@ -353,7 +358,7 @@ func interactiveSaveConfig(profileName string) (string, error) {
 	}
 
 	// Build config data
-	configData := make(map[string]interface{})
+	configData := make(map[string]any)
 	configData["server"] = server
 	configData["server-type"] = serverType
 
@@ -375,7 +380,7 @@ func interactiveSaveConfig(profileName string) (string, error) {
 		configData["cached-token-expiry"] = cachedExpiry
 	}
 
-	data, err := yaml.Marshal(configData)
+	data, err = yaml.Marshal(configData)
 	if err != nil {
 		return "", err
 	}
@@ -398,7 +403,7 @@ func ReadLineRaw(limit int) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	defer term.Restore(fd, oldState)
+	defer func() { _ = term.Restore(fd, oldState) }()
 
 	var out bytes.Buffer
 	tmp := make([]byte, 4096)
@@ -516,13 +521,13 @@ Examples:
 		fmt.Println()
 
 		w := tabwriter.NewWriter(os.Stdout, 0, 0, 3, ' ', 0)
-		fmt.Fprintln(w, "KEY\tVALUE\tSOURCE")
+		_, _ = fmt.Fprintln(w, "KEY\tVALUE\tSOURCE")
 		for _, e := range entries {
 			value := e.Value
 			if value == "" {
 				value = "-"
 			}
-			fmt.Fprintf(w, "%s\t%s\t%s\n", e.Key, value, e.Source)
+			_, _ = fmt.Fprintf(w, "%s\t%s\t%s\n", e.Key, value, e.Source)
 		}
 		return w.Flush()
 	},

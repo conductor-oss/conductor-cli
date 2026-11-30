@@ -1,0 +1,46 @@
+version: "2"
+
+run:
+  timeout: 5m
+
+linters:
+  default: standard
+  enable:
+    - bodyclose
+    - copyloopvar
+    - errorlint
+    - gocritic
+    - gocyclo
+    - gosec
+    - intrange
+    - misspell
+    - modernize
+    - nilerr
+    - noctx
+    - nolintlint
+    - perfsprint
+    - predeclared
+    - unconvert
+    - unparam
+    - usestdlibvars
+    - wastedassign
+  settings:
+    gocyclo:
+      min-complexity: 13
+    govet:
+      enable-all: true
+      disable:
+        - fieldalignment
+  exclusions:
+    presets: []
+    rules:
+      # Tests launch local fixture processes and read temporary fixture files.
+      - path: _test\.go
+        linters:
+          - gosec
+        text: G204|G304|G705
+
+formatters:
+  enable:
+    - gofmt
+    - goimports

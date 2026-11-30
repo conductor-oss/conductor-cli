@@ -19,6 +19,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -131,12 +132,16 @@ func TestReadWritePid(t *testing.T) {
 	// Save and restore HOME to use temp dir
 	origHome := os.Getenv("HOME")
 	tmpDir := t.TempDir()
-	os.Setenv("HOME", tmpDir)
-	defer os.Setenv("HOME", origHome)
+	if err := os.Setenv("HOME", tmpDir); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = os.Setenv("HOME", origHome) }()
 
 	// Create server dir
 	serverDir := filepath.Join(tmpDir, ".conductor-cli", "server")
-	os.MkdirAll(serverDir, 0755)
+	if err := os.MkdirAll(serverDir, 0700); err != nil {
+		t.Fatal(err)
+	}
 
 	// Write PID
 	testPid := 12345
@@ -173,15 +178,21 @@ func TestReadWritePid(t *testing.T) {
 func TestReadPidInvalidContent(t *testing.T) {
 	origHome := os.Getenv("HOME")
 	tmpDir := t.TempDir()
-	os.Setenv("HOME", tmpDir)
-	defer os.Setenv("HOME", origHome)
+	if err := os.Setenv("HOME", tmpDir); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = os.Setenv("HOME", origHome) }()
 
 	serverDir := filepath.Join(tmpDir, ".conductor-cli", "server")
-	os.MkdirAll(serverDir, 0755)
+	if err := os.MkdirAll(serverDir, 0700); err != nil {
+		t.Fatal(err)
+	}
 
 	// Write invalid content to pid file
 	pidPath := filepath.Join(serverDir, pidFileName)
-	os.WriteFile(pidPath, []byte("not-a-number"), 0644)
+	if err := os.WriteFile(pidPath, []byte("not-a-number"), 0600); err != nil {
+		t.Fatal(err)
+	}
 
 	_, err := readPid()
 	if err == nil {
@@ -192,8 +203,10 @@ func TestReadPidInvalidContent(t *testing.T) {
 func TestServerUpdateStateSaveLoad(t *testing.T) {
 	origHome := os.Getenv("HOME")
 	tmpDir := t.TempDir()
-	os.Setenv("HOME", tmpDir)
-	defer os.Setenv("HOME", origHome)
+	if err := os.Setenv("HOME", tmpDir); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = os.Setenv("HOME", origHome) }()
 
 	// Save state
 	state := &ServerUpdateState{
@@ -230,8 +243,10 @@ func TestServerUpdateStateSaveLoad(t *testing.T) {
 func TestLoadServerStateMissingFile(t *testing.T) {
 	origHome := os.Getenv("HOME")
 	tmpDir := t.TempDir()
-	os.Setenv("HOME", tmpDir)
-	defer os.Setenv("HOME", origHome)
+	if err := os.Setenv("HOME", tmpDir); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = os.Setenv("HOME", origHome) }()
 
 	state := loadServerState()
 	if state.ETag != "" {
@@ -245,12 +260,18 @@ func TestLoadServerStateMissingFile(t *testing.T) {
 func TestLoadServerStateInvalidJSON(t *testing.T) {
 	origHome := os.Getenv("HOME")
 	tmpDir := t.TempDir()
-	os.Setenv("HOME", tmpDir)
-	defer os.Setenv("HOME", origHome)
+	if err := os.Setenv("HOME", tmpDir); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = os.Setenv("HOME", origHome) }()
 
 	serverDir := filepath.Join(tmpDir, ".conductor-cli", "server")
-	os.MkdirAll(serverDir, 0755)
-	os.WriteFile(filepath.Join(serverDir, serverStateFile), []byte("{invalid"), 0644)
+	if err := os.MkdirAll(serverDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(serverDir, serverStateFile), []byte("{invalid"), 0600); err != nil {
+		t.Fatal(err)
+	}
 
 	state := loadServerState()
 	if state.ETag != "" {
@@ -288,7 +309,7 @@ func TestServerUpdateStateJSON(t *testing.T) {
 func TestGetRemoteETag(t *testing.T) {
 	// Test successful HEAD request with ETag
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != "HEAD" {
+		if r.Method != http.MethodHead {
 			t.Errorf("expected HEAD request, got %s", r.Method)
 		}
 		w.Header().Set("ETag", `"test-etag-123"`)
@@ -335,12 +356,16 @@ func TestGetRemoteETagNoETagHeader(t *testing.T) {
 func TestCheckServerUpdateSkipsWhenRecentlyChecked(t *testing.T) {
 	origHome := os.Getenv("HOME")
 	tmpDir := t.TempDir()
-	os.Setenv("HOME", tmpDir)
-	defer os.Setenv("HOME", origHome)
+	if err := os.Setenv("HOME", tmpDir); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = os.Setenv("HOME", origHome) }()
 
 	// Set last check to recent time
 	serverDir := filepath.Join(tmpDir, ".conductor-cli", "server")
-	os.MkdirAll(serverDir, 0755)
+	if err := os.MkdirAll(serverDir, 0700); err != nil {
+		t.Fatal(err)
+	}
 
 	state := &ServerUpdateState{
 		LastCheck:  time.Now(),
@@ -348,7 +373,9 @@ func TestCheckServerUpdateSkipsWhenRecentlyChecked(t *testing.T) {
 		ServerType: "oss",
 		Version:    "latest",
 	}
-	state.save()
+	if err := state.save(); err != nil {
+		t.Fatal(err)
+	}
 
 	// Should return false because check was too recent
 	result := checkServerUpdate("oss", "latest")
@@ -360,8 +387,10 @@ func TestCheckServerUpdateSkipsWhenRecentlyChecked(t *testing.T) {
 func TestCheckServerUpdateDetectsNewVersion(t *testing.T) {
 	origHome := os.Getenv("HOME")
 	tmpDir := t.TempDir()
-	os.Setenv("HOME", tmpDir)
-	defer os.Setenv("HOME", origHome)
+	if err := os.Setenv("HOME", tmpDir); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = os.Setenv("HOME", origHome) }()
 
 	// Mock server returns different ETag
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -372,7 +401,9 @@ func TestCheckServerUpdateDetectsNewVersion(t *testing.T) {
 
 	// Set old state with expired check and old ETag
 	serverDir := filepath.Join(tmpDir, ".conductor-cli", "server")
-	os.MkdirAll(serverDir, 0755)
+	if err := os.MkdirAll(serverDir, 0700); err != nil {
+		t.Fatal(err)
+	}
 
 	state := &ServerUpdateState{
 		LastCheck:  time.Now().Add(-48 * time.Hour),
@@ -380,14 +411,18 @@ func TestCheckServerUpdateDetectsNewVersion(t *testing.T) {
 		ServerType: "oss",
 		Version:    "latest",
 	}
-	state.save()
+	if err := state.save(); err != nil {
+		t.Fatal(err)
+	}
 
 	// We can't easily override the JAR URL, but we can test with real S3 URL
 	// skipping if the request would go to real S3. Instead, test the logic path:
 	// When ETag is empty in state, should not report update
 	state.ETag = ""
 	state.LastCheck = time.Now().Add(-48 * time.Hour)
-	state.save()
+	if err := state.save(); err != nil {
+		t.Fatal(err)
+	}
 
 	result := checkServerUpdate("oss", "latest")
 	// Even if remote returns an etag, state.ETag is empty so hasUpdate = false
@@ -430,11 +465,15 @@ func TestGetLogPath(t *testing.T) {
 func TestRemovePidNonExistent(t *testing.T) {
 	origHome := os.Getenv("HOME")
 	tmpDir := t.TempDir()
-	os.Setenv("HOME", tmpDir)
-	defer os.Setenv("HOME", origHome)
+	if err := os.Setenv("HOME", tmpDir); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = os.Setenv("HOME", origHome) }()
 
 	serverDir := filepath.Join(tmpDir, ".conductor-cli", "server")
-	os.MkdirAll(serverDir, 0755)
+	if err := os.MkdirAll(serverDir, 0700); err != nil {
+		t.Fatal(err)
+	}
 
 	// Should not error when pid file doesn't exist
 	err := removePid()
@@ -446,11 +485,15 @@ func TestRemovePidNonExistent(t *testing.T) {
 func TestWritePidCreatesFile(t *testing.T) {
 	origHome := os.Getenv("HOME")
 	tmpDir := t.TempDir()
-	os.Setenv("HOME", tmpDir)
-	defer os.Setenv("HOME", origHome)
+	if err := os.Setenv("HOME", tmpDir); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = os.Setenv("HOME", origHome) }()
 
 	serverDir := filepath.Join(tmpDir, ".conductor-cli", "server")
-	os.MkdirAll(serverDir, 0755)
+	if err := os.MkdirAll(serverDir, 0700); err != nil {
+		t.Fatal(err)
+	}
 
 	err := writePid(42)
 	if err != nil {
@@ -479,13 +522,7 @@ func TestLocalServerArgs(t *testing.T) {
 	}
 
 	for _, w := range want {
-		found := false
-		for _, got := range args {
-			if got == w {
-				found = true
-				break
-			}
-		}
+		found := slices.Contains(args, w)
 		if !found {
 			t.Errorf("missing arg %q in %v", w, args)
 		}

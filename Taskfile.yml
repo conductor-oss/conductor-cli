@@ -1,0 +1,52 @@
+version: '3'
+
+vars:
+  VERSION: '{{.VERSION | default ""}}'
+  COMMIT: '{{.COMMIT | default ""}}'
+  BUILD_TIME: '{{.BUILD_TIME | default (dateInZone "2006-01-02T15:04:05Z" now "UTC")}}'
+  BUILD_LDFLAGS: >-
+    -X github.com/conductor-oss/conductor-cli/cmd.Version={{.VERSION}}
+    -X github.com/conductor-oss/conductor-cli/cmd.Commit={{.COMMIT}}
+    -X github.com/conductor-oss/conductor-cli/cmd.Date={{.BUILD_TIME}}
+
+tasks:
+  default:
+    cmds: [task --list]
+
+  build:
+    desc: Build the Conductor CLI
+    cmds: ['go build -ldflags {{.BUILD_LDFLAGS | shellQuote}} -o conductor{{exeExt}} .']
+
+  install:
+    desc: Install the Conductor CLI from source
+    cmds: ['go install -ldflags {{.BUILD_LDFLAGS | shellQuote}} .']
+
+  fmt:
+    desc: Format Go source
+    cmds: [golangci-lint fmt]
+
+  fmt:check:
+    desc: Check Go formatting without editing
+    cmds: [golangci-lint fmt --diff --diff-colored=false]
+
+  lint:
+    desc: Run all configured Go linters
+    cmds: [golangci-lint run ./...]
+
+  test:
+    desc: Run Go tests with the race detector
+    cmds: ['go test -race ./... {{.CLI_ARGS}}']
+
+  test:e2e:
+    desc: Run Bats E2E tests against a configured server (see test/e2e/README.md)
+    deps: [build]
+    vars:
+      TAGS: '{{.TAGS | default "tier:pr,!orkes-only"}}'
+    cmds: ['bats --filter-tags {{.TAGS | shellQuote}} test/e2e/ {{.CLI_ARGS}}']
+
+  check:
+    desc: Run formatting checks, lint, and race tests
+    cmds:
+      - task: fmt:check
+      - task: lint
+      - task: test

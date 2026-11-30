@@ -19,7 +19,7 @@ import (
 )
 
 func TestSignalUnsupportedOnOSS(t *testing.T) {
-	// Case-insensitivity of serverType is the contract of isEnterpriseServer
+	// Case-insensitivity of configuredServerType is the contract of isEnterpriseServer
 	// and is covered by TestIsEnterpriseServer. Here we only assert the two
 	// behaviors this function owns: error on non-Enterprise, nil on Enterprise.
 	tests := []struct {
@@ -33,20 +33,20 @@ func TestSignalUnsupportedOnOSS(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			oldServerType := serverType
-			defer func() { serverType = oldServerType }()
-			serverType = tt.serverVal
+			oldServerType := configuredServerType
+			defer func() { configuredServerType = oldServerType }()
+			configuredServerType = tt.serverVal
 
 			err := signalUnsupportedOnOSS()
 			if tt.wantErr {
 				if err == nil {
-					t.Fatalf("signalUnsupportedOnOSS() with serverType=%q = nil, want error", tt.serverVal)
+					t.Fatalf("signalUnsupportedOnOSS() with configuredServerType=%q = nil, want error", tt.serverVal)
 				}
 				if !strings.Contains(err.Error(), "not supported in OSS Conductor") {
 					t.Errorf("error %q does not mention OSS Conductor", err.Error())
 				}
 			} else if err != nil {
-				t.Errorf("signalUnsupportedOnOSS() with serverType=%q = %v, want nil", tt.serverVal, err)
+				t.Errorf("signalUnsupportedOnOSS() with configuredServerType=%q = %v, want nil", tt.serverVal, err)
 			}
 		})
 	}

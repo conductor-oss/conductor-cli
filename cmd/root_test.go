@@ -59,13 +59,13 @@ func TestIsEnterpriseServer(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Save and restore global state
-			oldServerType := serverType
-			defer func() { serverType = oldServerType }()
+			oldServerType := configuredServerType
+			defer func() { configuredServerType = oldServerType }()
 
-			serverType = tt.serverVal
+			configuredServerType = tt.serverVal
 			got := isEnterpriseServer()
 			if got != tt.want {
-				t.Errorf("isEnterpriseServer() with serverType=%q = %v, want %v", tt.serverVal, got, tt.want)
+				t.Errorf("isEnterpriseServer() with configuredServerType=%q = %v, want %v", tt.serverVal, got, tt.want)
 			}
 		})
 	}
@@ -125,7 +125,7 @@ func TestURLNormalization(t *testing.T) {
 			// Replicate the URL normalization logic from PersistentPreRunE
 			result := strings.TrimSuffix(tt.url, "/")
 			if !strings.HasSuffix(result, "/api") {
-				result = result + "/api"
+				result += "/api"
 			}
 			if result != tt.want {
 				t.Errorf("URL normalization(%q) = %q, want %q", tt.url, result, tt.want)

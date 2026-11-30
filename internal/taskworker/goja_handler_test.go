@@ -16,10 +16,33 @@ package taskworker
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
 )
+
+func TestGojaHTTPUsesTaskContext(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t.Error("canceled task made an HTTP request")
+	}))
+	defer server.Close()
+	script := fmt.Sprintf(`({status: "COMPLETED", body: http.get(%q, {})})`, server.URL)
+	h, err := NewGojaHandler(script, "canceled.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	result := h.Handle(ctx, gojaTask())
+	message, ok := result.Output["error"].(string)
+	if !ok || !strings.Contains(message, context.Canceled.Error()) {
+		t.Fatalf("HTTP result = %v, want context cancellation", result.Output)
+	}
+}
 
 func gojaTask() Task {
 	return Task{
@@ -192,11 +215,11 @@ func TestGojaHandlerConcurrentUse(t *testing.T) {
 	const n = 16
 	var wg sync.WaitGroup
 	results := make([]Result, n)
-	for i := 0; i < n; i++ {
+	for i := range n {
 		wg.Add(1)
 		go func(i int) {
 			defer wg.Done()
-			id := string(rune('a' + i))
+			id := strconv.Itoa(i)
 			results[i] = h.Handle(context.Background(), Task{
 				ID:  id,
 				Raw: json.RawMessage(`{"taskId":"` + id + `"}`),
@@ -206,7 +229,7 @@ func TestGojaHandlerConcurrentUse(t *testing.T) {
 	wg.Wait()
 
 	for i, got := range results {
-		want := string(rune('a' + i))
+		want := strconv.Itoa(i)
 		if got.Status != StatusCompleted {
 			t.Errorf("result %d status = %q, want COMPLETED", i, got.Status)
 		}

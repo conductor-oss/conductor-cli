@@ -11,12 +11,12 @@
  * specific language governing permissions and limitations under the License.
  */
 
-
 package cmd
 
 import (
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -36,31 +36,31 @@ var whoamiCmd = &cobra.Command{
 		// Get token from auth-token or key/secret
 		if token != "" {
 			jwtToken = token
-		} else if key != "" && secret != "" {
+		} else if configuredAuthKey != "" && secret != "" {
 			// Get token using SDK's authentication.GetToken
 			tokenResponse, _, err := authentication.GetToken(
-				*settings.NewAuthenticationSettings(key, secret),
-				settings.NewHttpSettings(url),
+				*settings.NewAuthenticationSettings(configuredAuthKey, secret),
+				settings.NewHttpSettings(configuredServerURL),
 				http.DefaultClient,
 			)
 			if err != nil {
-				return fmt.Errorf("failed to get token from API: %v", err)
+				return fmt.Errorf("failed to get token from API: %w", err)
 			}
 			jwtToken = tokenResponse.Token
 		} else {
 			// No auth configured — normal for OSS Conductor
-			fmt.Printf("Server:         %s\n", url)
+			fmt.Printf("Server:         %s\n", configuredServerURL)
 			fmt.Println("Authentication: none (OSS Conductor)")
 			return nil
 		}
 
 		// Print server URL
-		fmt.Println(url)
+		fmt.Println(configuredServerURL)
 
 		// Decode JWT token (without verification, just reading claims)
 		claims, err := decodeJWT(jwtToken)
 		if err != nil {
-			return fmt.Errorf("failed to decode JWT token: %v", err)
+			return fmt.Errorf("failed to decode JWT token: %w", err)
 		}
 
 		// Try to extract email and name
@@ -85,7 +85,7 @@ var whoamiCmd = &cobra.Command{
 		// If nothing was printed, show error
 		if (!emailOk || email == "") && (!nameOk || name == "") {
 			if sub, ok := claims["sub"].(string); !ok || sub == "" {
-				return fmt.Errorf("no user information found in token (email, name, or sub)")
+				return errors.New("no user information found in token (email, name, or sub)")
 			}
 		}
 
@@ -94,7 +94,7 @@ var whoamiCmd = &cobra.Command{
 	SilenceUsage: true,
 }
 
-func decodeJWT(tokenString string) (map[string]interface{}, error) {
+func decodeJWT(tokenString string) (map[string]any, error) {
 	parts := strings.Split(tokenString, ".")
 	if len(parts) != 3 {
 		return nil, fmt.Errorf("invalid JWT format: expected 3 parts, got %d", len(parts))
@@ -113,14 +113,14 @@ func decodeJWT(tokenString string) (map[string]interface{}, error) {
 		// Try standard base64 if URL encoding fails
 		decoded, err = base64.StdEncoding.DecodeString(payload)
 		if err != nil {
-			return nil, fmt.Errorf("failed to decode base64: %v", err)
+			return nil, fmt.Errorf("failed to decode base64: %w", err)
 		}
 	}
 
 	// Parse JSON
-	var claims map[string]interface{}
+	var claims map[string]any
 	if err := json.Unmarshal(decoded, &claims); err != nil {
-		return nil, fmt.Errorf("failed to parse JSON: %v", err)
+		return nil, fmt.Errorf("failed to parse JSON: %w", err)
 	}
 
 	return claims, nil

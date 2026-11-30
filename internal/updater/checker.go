@@ -11,7 +11,6 @@
  * specific language governing permissions and limitations under the License.
  */
 
-
 package updater
 
 import (
@@ -27,17 +26,17 @@ import (
 )
 
 const (
-	githubRepo        = "conductor-oss/conductor-cli"
-	githubAPITimeout  = 10 * time.Second
-	releasesAPIURL    = "https://api.github.com/repos/" + githubRepo + "/releases/latest"
+	githubRepo       = "conductor-oss/conductor-cli"
+	githubAPITimeout = 10 * time.Second
+	releasesAPIURL   = "https://api.github.com/repos/" + githubRepo + "/releases/latest"
 )
 
 // UpdateInfo contains information about an available update
 type UpdateInfo struct {
-	LatestVersion string
+	LatestVersion  string
 	CurrentVersion string
-	DownloadURL   string
-	ReleaseURL    string
+	DownloadURL    string
+	ReleaseURL     string
 }
 
 // GitHubRelease represents the GitHub API response for a release
@@ -55,7 +54,7 @@ func CheckForUpdate(ctx context.Context, currentVersion string) (*UpdateInfo, er
 	ctx, cancel := context.WithTimeout(ctx, githubAPITimeout)
 	defer cancel()
 
-	req, err := http.NewRequestWithContext(ctx, "GET", releasesAPIURL, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, releasesAPIURL, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -69,7 +68,7 @@ func CheckForUpdate(ctx context.Context, currentVersion string) (*UpdateInfo, er
 	if err != nil {
 		return nil, err
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("github api returned status %d", resp.StatusCode)
@@ -167,7 +166,7 @@ func getAssetName() string {
 
 // DownloadBinary downloads the binary from the given URL
 func DownloadBinary(ctx context.Context, url string) ([]byte, error) {
-	req, err := http.NewRequestWithContext(ctx, "GET", url, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -177,7 +176,7 @@ func DownloadBinary(ctx context.Context, url string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("download failed with status %d", resp.StatusCode)

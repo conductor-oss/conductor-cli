@@ -15,11 +15,32 @@ package cmd
 
 import (
 	"bytes"
+	"errors"
 	"strings"
 	"testing"
 
 	"github.com/conductor-oss/conductor-cli/internal/agent"
 )
+
+type failingEventWriter struct {
+	err error
+}
+
+func (w failingEventWriter) Write([]byte) (int, error) {
+	return 0, w.err
+}
+
+func TestTerminalSinkReturnsWriteError(t *testing.T) {
+	want := errors.New("output closed")
+	sink := terminalSink{w: failingEventWriter{err: want}}
+	err := sink.OnEvent(agent.SSEEvent{
+		Type: agent.EventMessage,
+		Data: []byte(`{"content":"hello"}`),
+	})
+	if !errors.Is(err, want) {
+		t.Fatalf("OnEvent error = %v, want %v", err, want)
+	}
+}
 
 // Regression guard for #116: every payload below is in the server's AgentSSEEvent
 // shape, so a renderer reading a field the server does not send shows up as a blank

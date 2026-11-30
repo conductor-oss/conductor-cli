@@ -11,7 +11,6 @@
  * specific language governing permissions and limitations under the License.
  */
 
-
 package updater
 
 import (
@@ -22,9 +21,9 @@ import (
 )
 
 const (
-	configDirName      = ".conductor-cli"
-	updateStateFile    = "update-check.json"
-	checkInterval      = 24 * time.Hour
+	configDirName   = ".conductor-cli"
+	updateStateFile = "update-check.json"
+	checkInterval   = 24 * time.Hour
 )
 
 // UpdateState represents the state of update checks
@@ -67,6 +66,7 @@ func LoadState() (*UpdateState, error) {
 		return nil, err
 	}
 
+	// #nosec G304 -- The CLI reads a file selected by the local user.
 	data, err := os.ReadFile(stateFile)
 	if err != nil {
 		if os.IsNotExist(err) {
@@ -79,7 +79,7 @@ func LoadState() (*UpdateState, error) {
 	var state UpdateState
 	if err := json.Unmarshal(data, &state); err != nil {
 		// If corrupted, return empty state
-		return &UpdateState{}, nil
+		return &UpdateState{}, nil //nolint:nilerr // Corrupt optional update state is replaced on the next check.
 	}
 
 	return &state, nil
@@ -93,7 +93,7 @@ func (s *UpdateState) Save() error {
 	}
 
 	// Create config directory if it doesn't exist
-	if err := os.MkdirAll(configDir, 0755); err != nil {
+	if err = os.MkdirAll(configDir, 0700); err != nil {
 		return err
 	}
 
@@ -107,7 +107,7 @@ func (s *UpdateState) Save() error {
 		return err
 	}
 
-	return os.WriteFile(stateFile, data, 0644)
+	return os.WriteFile(stateFile, data, 0600)
 }
 
 // ShouldCheck returns true if enough time has passed since the last check
@@ -146,12 +146,9 @@ func CompareVersions(v1, v2 string) int {
 	parts2 := splitVersion(v2)
 
 	// Compare each numeric part
-	maxLen := len(parts1)
-	if len(parts2) > maxLen {
-		maxLen = len(parts2)
-	}
+	maxLen := max(len(parts2), len(parts1))
 
-	for i := 0; i < maxLen; i++ {
+	for i := range maxLen {
 		var p1, p2 int
 
 		if i < len(parts1) {
@@ -184,7 +181,7 @@ func splitVersion(v string) []int {
 	current := 0
 	hasNum := false
 
-	for i := 0; i < len(mainPart); i++ {
+	for i := range len(mainPart) {
 		if mainPart[i] >= '0' && mainPart[i] <= '9' {
 			current = current*10 + int(mainPart[i]-'0')
 			hasNum = true
@@ -211,7 +208,7 @@ func trimPrefix(s, prefix string) string {
 }
 
 func indexOf(s, ch string) int {
-	for i := 0; i < len(s); i++ {
+	for i := range len(s) {
 		if s[i:i+1] == ch {
 			return i
 		}
