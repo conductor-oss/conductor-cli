@@ -1,0 +1,112 @@
+package cmd
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"os/exec"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+)
+
+// Reuse the test executable so CLI subprocesses inherit race instrumentation.
+// Each process gets fresh Cobra/Viper globals and an isolated configuration home.
+func TestCLIProcess(t *testing.T) {
+	if os.Getenv("CONDUCTOR_TEST_PROCESS") != "1" {
+		return
+	}
+	separator := slices.Index(os.Args, "--")
+	if separator < 0 {
+		t.Fatal("missing CLI argument separator")
+	}
+	os.Args = append([]string{"conductor"}, os.Args[separator+1:]...)
+	Execute(context.Background())
+	os.Exit(0)
+}
+
+func cliCommand(t *testing.T, args ...string) *exec.Cmd {
+	t.Helper()
+	binary, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+	t.Cleanup(cancel)
+	command := exec.CommandContext(ctx, binary, append([]string{"-test.run=^TestCLIProcess$", "--"}, args...)...)
+	home := t.TempDir()
+	command.Dir = home
+	command.Env = []string{
+		"CONDUCTOR_TEST_PROCESS=1", "HOME=" + home, "USERPROFILE=" + home,
+		"PATH=" + os.Getenv("PATH"), "NO_COLOR=1", "TERM=xterm", "LANG=C.UTF-8",
+		"SYSTEMROOT=" + os.Getenv("SYSTEMROOT"),
+	}
+	command.WaitDelay = time.Second
+	return command
+}
+
+func runCLI(t *testing.T, args ...string) (int, string, string) {
+	t.Helper()
+	command := cliCommand(t, args...)
+	var out, stderr bytes.Buffer
+	command.Stdout, command.Stderr = &out, &stderr
+	err := command.Run()
+	var exit *exec.ExitError
+	if err != nil && !errors.As(err, &exit) {
+		t.Fatal(err)
+	}
+	return command.ProcessState.ExitCode(), out.String(), stderr.String()
+}
+
+func TestCLIHelpWithoutConfiguration(t *testing.T) {
+	t.Parallel()
+	for _, args := range [][]string{
+		{"--help"}, {"workflow", "--help"}, {"worker", "stdio", "--help"}, {"config", "save", "--help"},
+	} {
+		t.Run(strings.Join(args, " "), func(t *testing.T) {
+			t.Parallel()
+			code, out, stderr := runCLI(t, args...)
+			if code != 0 || stderr != "" || !strings.Contains(out, "USAGE") {
+				t.Fatalf("exit=%d stdout=%q stderr=%q", code, out, stderr)
+			}
+			if strings.ContainsAny(out, "\x1b\r") {
+				t.Fatalf("redirected help contains terminal controls: %q", out)
+			}
+		})
+	}
+}
+
+func TestCLIJSONOutput(t *testing.T) {
+	t.Parallel()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet || r.URL.Path != "/api/metadata/workflow/demo" {
+			t.Errorf("unexpected request: %s %s", r.Method, r.URL.Path)
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"name":"demo","version":1,"tasks":[]}`))
+	}))
+	t.Cleanup(server.Close)
+	code, out, stderr := runCLI(t, "--server", server.URL, "workflow", "get", "demo")
+	var workflow struct {
+		Name    string `json:"name"`
+		Version int    `json:"version"`
+	}
+	if code != 0 || stderr != "" || json.Unmarshal([]byte(out), &workflow) != nil || workflow.Name != "demo" || workflow.Version != 1 {
+		t.Fatalf("exit=%d stdout=%q stderr=%q", code, out, stderr)
+	}
+}
+
+func TestCLIUsageError(t *testing.T) {
+	t.Parallel()
+	code, out, stderr := runCLI(t, "--unknown-flag")
+	if code != 1 || out != "" || !strings.Contains(stderr, "Unknown flag: --unknown-flag") {
+		t.Fatalf("exit=%d stdout=%q stderr=%q", code, out, stderr)
+	}
+}

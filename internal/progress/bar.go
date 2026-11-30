@@ -20,6 +20,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 )
 
 const (
@@ -31,12 +32,13 @@ const (
 
 // ProgressBar tracks and renders download progress to stderr.
 type ProgressBar struct {
-	total      int64
-	current    int64
-	desc       string
-	mu         sync.Mutex
-	lastRender time.Time
-	w          io.Writer
+	total         int64
+	current       int64
+	desc          string
+	mu            sync.Mutex
+	lastRender    time.Time
+	renderedWidth int
+	w             io.Writer
 }
 
 // NewProgressBar creates a new progress bar. If total <= 0, it renders without a bar.
@@ -69,6 +71,7 @@ func (p *ProgressBar) Finish() {
 }
 
 func (p *ProgressBar) render() {
+	var line string
 	if p.total > 0 {
 		pct := float64(p.current) / float64(p.total)
 		if pct > 1 {
@@ -83,12 +86,15 @@ func (p *ProgressBar) render() {
 				bar.WriteString(emptyChar)
 			}
 		}
-		_, _ = fmt.Fprintf(p.w, "\r%s  [%s]  %3.0f%%  %s/%s",
+		line = fmt.Sprintf("%s  [%s]  %3.0f%%  %s/%s",
 			p.desc, bar.String(), pct*100,
 			FormatBytes(p.current), FormatBytes(p.total))
 	} else {
-		_, _ = fmt.Fprintf(p.w, "\r%s  %s downloaded", p.desc, FormatBytes(p.current))
+		line = fmt.Sprintf("%s  %s downloaded", p.desc, FormatBytes(p.current))
 	}
+	width := utf8.RuneCountInString(line)
+	_, _ = fmt.Fprintf(p.w, "\r%s%s", line, strings.Repeat(" ", max(0, p.renderedWidth-width)))
+	p.renderedWidth = width
 }
 
 // Reader wraps an io.Reader and reports progress on each Read.

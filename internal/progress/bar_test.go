@@ -4,7 +4,10 @@ import (
 	"bytes"
 	"io"
 	"strings"
+	"sync"
 	"testing"
+
+	"github.com/conductor-oss/conductor-cli/internal/testutil"
 )
 
 func TestFormatBytes(t *testing.T) {
@@ -26,6 +29,53 @@ func TestFormatBytes(t *testing.T) {
 		if result != tt.expected {
 			t.Errorf("FormatBytes(%d) = %q, want %q", tt.input, result, tt.expected)
 		}
+	}
+}
+
+func TestProgressBarScreen(t *testing.T) {
+	for _, total := range []int64{0, 1024 * 1024} {
+		t.Run(FormatBytes(total), func(t *testing.T) {
+			var out bytes.Buffer
+			bar := NewProgressBar(total, "Downloading")
+			bar.w = &out
+			bar.Add(1024*1024 - 1)
+			bar.Add(1)
+			bar.Finish()
+			want := "Downloading  1.0 MB downloaded"
+			if total > 0 {
+				want = "Downloading  [" + strings.Repeat(filledChar, barWidth) + "]  100%  1.0 MB/1.0 MB"
+			}
+			visible := strings.TrimRight(testutil.Screen(out.String()), " \n")
+			if visible != want {
+				t.Fatalf("stale or incomplete progress: got %q, want %q (raw %q)", visible, want, out.String())
+			}
+		})
+	}
+}
+
+func TestProgressBarConcurrentUpdates(t *testing.T) {
+	const workers, updates = 8, 100
+	var out bytes.Buffer
+	bar := NewProgressBar(workers*updates, "Concurrent")
+	bar.w = &out
+	start := make(chan struct{})
+	var group sync.WaitGroup
+	for range workers {
+		group.Go(func() {
+			<-start
+			for range updates {
+				bar.Add(1)
+			}
+			bar.Finish()
+		})
+	}
+	close(start)
+	group.Wait()
+	bar.Finish()
+	lines := strings.Split(strings.TrimSpace(testutil.Screen(strings.ReplaceAll(out.String(), "\n", "\r\n"))), "\n")
+	last := lines[len(lines)-1]
+	if !strings.Contains(last, "100%  800 B/800 B") {
+		t.Fatalf("concurrent updates lost bytes: %q", last)
 	}
 }
 
