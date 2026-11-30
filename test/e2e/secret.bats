@@ -4,10 +4,32 @@
 
 # bats file_tags=tier:pr,orkes-only
 
+# Read-after-write rule for these tests:
+#
+# Enterprise serves `GET /api/secrets/{key}` (`secret get`) from a per-pod in-memory
+# cache with a 60s TTL. A PUT or DELETE invalidates the cache only on the pod that
+# handled it, so on a multi-pod server a read that lands on another pod can return a
+# value that was overwritten or deleted up to 60s earlier. The server does this on
+# purpose: it trades cross-pod freshness for read throughput.
+#
+# The cache never stores a miss, and it is filled only by `secret get`. So a test that
+# checks the result of a write must use a key that no `secret get` has read since its
+# value last changed. Such a key is not cached on any pod, so the check reads the store.
+# This is why the update, stdin and delete tests each use their own key.
 SECRET_KEY="e2e_test_secret"
 SECRET_KEY_2="e2e_test_secret_2"
+SECRET_KEY_UPDATE="e2e_test_secret_update"
+SECRET_KEY_STDIN="e2e_test_secret_stdin"
+SECRET_KEY_DELETE="e2e_test_secret_delete"
 SECRET_VALUE="test_secret_value_12345"
 SECRET_VALUE_UPDATED="updated_secret_value_67890"
+
+delete_test_secrets() {
+    local key
+    for key in "$SECRET_KEY" "$SECRET_KEY_2" "$SECRET_KEY_UPDATE" "$SECRET_KEY_STDIN" "$SECRET_KEY_DELETE"; do
+        ./conductor secret delete "$key" -y 2>/dev/null || true
+    done
+}
 
 setup_file() {
     # Ensure the CLI binary exists
@@ -17,14 +39,12 @@ setup_file() {
     fi
 
     # Clean up any existing test secrets from previous runs
-    ./conductor secret delete "$SECRET_KEY" -y 2>/dev/null || true
-    ./conductor secret delete "$SECRET_KEY_2" -y 2>/dev/null || true
+    delete_test_secrets
 }
 
 teardown_file() {
     # Clean up test secrets after all tests
-    ./conductor secret delete "$SECRET_KEY" -y 2>/dev/null || true
-    ./conductor secret delete "$SECRET_KEY_2" -y 2>/dev/null || true
+    delete_test_secrets
 }
 
 # Helper: ensure a secret exists, creating it if needed
@@ -81,17 +101,19 @@ ensure_secret() {
 }
 
 @test "5. Update secret with new value" {
-    # Ensure secret exists
-    ensure_secret "$SECRET_KEY" "$SECRET_VALUE"
+    # Own key, and no read between the two writes: a read of the old value would
+    # cache it on one pod, and the check below could then land on that pod.
+    ./conductor secret put "$SECRET_KEY_UPDATE" "$SECRET_VALUE"
 
     # Update with new value
-    run bash -c "./conductor secret put '$SECRET_KEY' '$SECRET_VALUE_UPDATED' 2>&1"
+    run bash -c "./conductor secret put '$SECRET_KEY_UPDATE' '$SECRET_VALUE_UPDATED' 2>&1"
     echo "Output: $output"
     [ "$status" -eq 0 ]
     echo "$output" | grep -q "saved successfully"
 
     # Verify new value
-    run bash -c "./conductor secret get '$SECRET_KEY' --show-value 2>&1"
+    run bash -c "./conductor secret get '$SECRET_KEY_UPDATE' --show-value 2>&1"
+    echo "Output: $output"
     echo "$output" | grep -q "$SECRET_VALUE_UPDATED"
     # Old value should not be present
     ! echo "$output" | grep -q "$SECRET_VALUE"
@@ -110,13 +132,14 @@ ensure_secret() {
 }
 
 @test "7. Create secret from stdin" {
-    run bash -c "echo '$SECRET_VALUE' | ./conductor secret put '$SECRET_KEY' 2>&1"
+    # Own key, so the check reads what stdin wrote, not a value cached for another test.
+    run bash -c "echo '$SECRET_VALUE' | ./conductor secret put '$SECRET_KEY_STDIN' 2>&1"
     echo "Output: $output"
     [ "$status" -eq 0 ]
     echo "$output" | grep -q "saved successfully"
 
     # Verify value
-    run bash -c "./conductor secret get '$SECRET_KEY' --show-value 2>&1"
+    run bash -c "./conductor secret get '$SECRET_KEY_STDIN' --show-value 2>&1"
     echo "$output" | grep -q "$SECRET_VALUE"
 }
 
@@ -235,12 +258,14 @@ ensure_secret() {
 }
 
 @test "18. Verify deleted secret no longer exists" {
-    # Ensure secret exists, then delete it
-    ensure_secret "$SECRET_KEY" "$SECRET_VALUE"
-    ./conductor secret delete "$SECRET_KEY" -y
+    # Own key, created and deleted with no read in between. ensure_secret would read
+    # it first, which can cache it on a pod (and test 17 already deleted SECRET_KEY,
+    # so a stale read there skips the create and the delete fails).
+    ./conductor secret put "$SECRET_KEY_DELETE" "$SECRET_VALUE"
+    ./conductor secret delete "$SECRET_KEY_DELETE" -y
 
     # Try to get deleted secret (should fail)
-    run bash -c "./conductor secret get '$SECRET_KEY' 2>&1"
+    run bash -c "./conductor secret get '$SECRET_KEY_DELETE' 2>&1"
     echo "Output: $output"
     [ "$status" -ne 0 ]
 }
