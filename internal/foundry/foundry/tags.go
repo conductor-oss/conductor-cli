@@ -7,9 +7,10 @@ import (
 )
 
 func unsupported(operation string) error {
-	// See docs/api-limitations.md.
 	return fault.New(6, "Foundry v1 does not support "+operation)
 }
+
+// TODO: Implement tag reads, writes, filtering, and deployment tags when Foundry v1 exposes tag fields and routes.
 func (c *Client) GetTags(_ context.Context, _ string) (map[string]string, error) {
 	return nil, unsupported("deployment tags")
 }

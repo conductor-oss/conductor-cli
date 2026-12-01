@@ -18,6 +18,32 @@ func TestFoundryHelp(t *testing.T) {
 	}
 }
 
+func TestFoundryFeatures(t *testing.T) {
+	t.Parallel()
+	for _, command := range []string{"list-versions", "rollback", "add-tag", "delete-tag", "list-tags", "take-snapshot", "resume-snapshot", "list-snapshots"} {
+		t.Run(command, func(t *testing.T) {
+			code, out, stderr := runCLI(t, "foundry", command, "--help")
+			if code != 0 || !strings.Contains(out, "conductor foundry "+command) {
+				t.Fatalf("missing command help: %d %s %s", code, out, stderr)
+			}
+		})
+	}
+	for _, tc := range []struct{ command, option string }{
+		{"get", "--version"}, {"deploy", "--tag"}, {"list", "--tag"},
+	} {
+		t.Run(tc.command+"/"+tc.option, func(t *testing.T) {
+			code, out, stderr := runCLI(t, "foundry", tc.command, "--help")
+			if code != 0 || !strings.Contains(out, tc.option) {
+				t.Fatalf("missing option: %d %s %s", code, out, stderr)
+			}
+			code, out, stderr = runCLI(t, "__complete", "foundry", tc.command, tc.option)
+			if code != 0 || !strings.Contains(out, tc.option) {
+				t.Fatalf("missing completion: %d %s %s", code, out, stderr)
+			}
+		})
+	}
+}
+
 func TestFoundryCompletion(t *testing.T) {
 	t.Parallel()
 	for _, args := range [][]string{

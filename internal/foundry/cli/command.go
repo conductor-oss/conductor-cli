@@ -99,7 +99,7 @@ func Arguments(root *cobra.Command, args []string) []string {
 	return args
 }
 
-// ManualCommand includes experimental notices for all Foundry operations.
+// ManualCommand builds the Foundry subtree for manual generation.
 func ManualCommand() *cobra.Command {
 	cmd, _ := NewCommand(nil, Streams{}, nil)
 	var mark func(*cobra.Command)
