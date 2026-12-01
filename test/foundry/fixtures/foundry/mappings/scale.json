@@ -1,0 +1,22 @@
+{
+  "request": {
+    "method": "POST",
+    "urlPath": "/api/v1/deployments/0199a013-0001-7000-8000-000000000001/scale",
+    "bodyPatterns": [
+      {
+        "equalToJson": {
+          "replicas": 2
+        }
+      }
+    ]
+  },
+  "response": {
+    "status": 202,
+    "headers": {
+      "Content-Type": "application/json",
+      "Location": "/api/v1/runs/0199a013-0001-7000-8000-000000000009",
+      "Retry-After": "2"
+    },
+    "bodyFileName": "scale-accepted.json"
+  }
+}

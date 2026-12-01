@@ -1,0 +1,16 @@
+{
+  "id": "0199a013-0001-7000-8000-000000000030",
+  "name": "demo",
+  "profile": {
+    "id": "0199a013-0001-7000-8000-000000000031",
+    "version": 2
+  },
+  "state": "READY",
+  "destinationName": "local-k8s",
+  "owner": {"kind": "USER", "id": "admin"},
+  "audit": {
+    "createdAt": "2026-10-01T12:00:00Z",
+    "updatedAt": "2026-10-01T12:00:00Z",
+    "createdBy": {"kind": "USER", "id": "admin"}
+  }
+}

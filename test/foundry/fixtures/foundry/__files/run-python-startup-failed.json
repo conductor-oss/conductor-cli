@@ -1,0 +1,41 @@
+{
+  "runId": "0199a013-0001-7000-8000-000000000002",
+  "action": "PREPARE_ARTIFACT",
+  "subject": {
+    "kind": "ARTIFACT",
+    "id": "0199a013-0001-7000-8000-000000000001",
+    "url": "/api/v1/artifacts/0199a013-0001-7000-8000-000000000001"
+  },
+  "state": "FAILED",
+  "stages": [
+    {
+      "stageId": "0199a013-0001-7000-8000-000000000003",
+      "action": "PREPARE",
+      "state": "FAILED",
+      "statusUrl": "/api/v1/runs/0199a013-0001-7000-8000-000000000002/stages/0199a013-0001-7000-8000-000000000003",
+      "createdAt": "2026-11-12T12:00:00Z",
+      "updatedAt": "2026-11-12T12:00:01Z",
+      "completedAt": "2026-11-12T12:00:01Z",
+      "error": {
+        "code": "PYTHON_STARTUP_AMBIGUOUS",
+        "category": "BUILD",
+        "message": "Cannot determine the Python startup command. Specify entrypoint or main in build-spec.yaml. For a wheelhouse, provide an entrypoint that installs dependencies and launches the application.",
+        "retryable": false,
+        "correlationId": "0199a013-0001-7000-8000-000000000002",
+        "runId": "0199a013-0001-7000-8000-000000000002"
+      }
+    }
+  ],
+  "cancellationRequested": false,
+  "createdAt": "2026-11-12T12:00:00Z",
+  "updatedAt": "2026-11-12T12:00:01Z",
+  "completedAt": "2026-11-12T12:00:01Z",
+  "error": {
+    "code": "PYTHON_STARTUP_AMBIGUOUS",
+    "category": "BUILD",
+    "message": "Cannot determine the Python startup command. Specify entrypoint or main in build-spec.yaml. For a wheelhouse, provide an entrypoint that installs dependencies and launches the application.",
+    "retryable": false,
+    "correlationId": "0199a013-0001-7000-8000-000000000002",
+    "runId": "0199a013-0001-7000-8000-000000000002"
+  }
+}

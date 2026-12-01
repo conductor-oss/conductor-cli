@@ -1,0 +1,7 @@
+{
+  "code": "NOT_FOUND",
+  "category": "NOT_FOUND",
+  "message": "Deployment not found",
+  "retryable": false,
+  "correlationId": "trace"
+}

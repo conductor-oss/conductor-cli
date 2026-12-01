@@ -1,0 +1,19 @@
+{
+  "request": {
+    "method": "GET",
+    "urlPath": "/api/v1/deployments/0199a013-0001-7000-8000-000000000001",
+    "queryParameters": {
+      "withResources": {
+        "equalTo": "true"
+      }
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "bodyFileName": "detail-with-resources.json"
+  },
+  "priority": 1
+}

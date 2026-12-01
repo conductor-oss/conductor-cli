@@ -1,0 +1,14 @@
+{
+  "id": "0199a013-0001-7000-8000-000000000004",
+  "name": "demo-artifact",
+  "state": "READY",
+  "manifest": {
+    "kind": "OCI_IMAGE",
+    "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "platform": "linux/arm64",
+    "imageReference": "registry.example/demo@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  "workspaceId": "0199a013-0001-7000-8000-000000000007",
+  "createdAt": "2026-10-01T12:00:00Z",
+  "updatedAt": "2026-10-01T12:00:00Z"
+}

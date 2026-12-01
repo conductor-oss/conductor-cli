@@ -1,0 +1,17 @@
+{
+  "request": {
+    "method": "POST",
+    "urlPath": "/api/v1/workspaces",
+    "bodyPatterns": [{
+      "equalToJson": "{\"name\":\"demo\",\"profile\":{\"id\":\"0199a013-0001-7000-8000-000000000031\",\"version\":2},\"destinationName\":\"local-k8s\"}"
+    }]
+  },
+  "response": {
+    "status": 201,
+    "headers": {
+      "Content-Type": "application/json",
+      "Location": "/api/v1/workspaces/0199a013-0001-7000-8000-000000000030"
+    },
+    "bodyFileName": "workspace-created.json"
+  }
+}
