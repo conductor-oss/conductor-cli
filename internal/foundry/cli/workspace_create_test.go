@@ -86,18 +86,24 @@ func checkCreatedWorkspace(t *testing.T, workspace foundry.Workspace, descriptio
 }
 
 func TestWorkspaceCreateValidation(t *testing.T) {
-	for _, tc := range []struct{ flag, value string }{
-		{"--name", ""}, {"--name", " \t"}, {"--name", strings.Repeat("a", 201)},
-		{"--name", strings.Repeat("\U00010400", 101)},
-		{"--profile-id", ""}, {"--profile-id", "not-a-uuid"},
-		{"--profile-version", "0"}, {"--profile-version", "-1"},
-		{"--profile-version", "2147483648"}, {"--profile-version", "latest"},
-		{"--destination-name", ""}, {"--destination-name", " "},
-		{"--destination-name", strings.Repeat("a", 201)},
-		{"--description", strings.Repeat("a", 2001)},
-		{"--description", strings.Repeat("\U00010400", 1001)},
+	for _, tc := range []struct{ name, flag, value string }{
+		{"empty name", "--name", ""},
+		{"blank name", "--name", " \t"},
+		{"name exceeds ASCII limit", "--name", strings.Repeat("a", 201)},
+		{"name exceeds UTF-16 limit", "--name", strings.Repeat("\U00010400", 101)},
+		{"empty profile ID", "--profile-id", ""},
+		{"invalid profile ID", "--profile-id", "not-a-uuid"},
+		{"zero profile version", "--profile-version", "0"},
+		{"negative profile version", "--profile-version", "-1"},
+		{"profile version overflows int32", "--profile-version", "2147483648"},
+		{"nonnumeric profile version", "--profile-version", "latest"},
+		{"empty destination name", "--destination-name", ""},
+		{"blank destination name", "--destination-name", " "},
+		{"destination name exceeds limit", "--destination-name", strings.Repeat("a", 201)},
+		{"description exceeds ASCII limit", "--description", strings.Repeat("a", 2001)},
+		{"description exceeds UTF-16 limit", "--description", strings.Repeat("\U00010400", 1001)},
 	} {
-		t.Run(tc.flag+"="+tc.value, func(t *testing.T) {
+		t.Run(tc.name, func(t *testing.T) {
 			args := append(workspaceCreateArgs(), tc.flag, tc.value)
 			code, out, stderr := invoke(t, "", args, "")
 			if code != 2 || out != "" || !strings.Contains(stderr, tc.flag) {
