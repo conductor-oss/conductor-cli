@@ -143,6 +143,7 @@ func TestEveryCommand(t *testing.T) {
 		{"get", "--name", "demo", "--version", "2"},
 		{"add-tag", "--name", "demo", "team=sdk"}, {"delete-tag", "--name", "demo", "owner"},
 		{"list-tags", "--name", "demo"}, {"list", "--tag", "team=sdk"},
+		{"deploy", "--task-def-names", "conductor_foundry_integration", "--name", "new-demo", "--archive", archive, "--target", "default", "--tag", "team=sdk"},
 		{"artifact", "upload", "--archive", archive},
 		{"artifact", "upload", "--archive", jar},
 	}
@@ -404,7 +405,7 @@ func TestSandboxCommandRemoved(t *testing.T) {
 	if completed["sandbox"] {
 		t.Fatalf("completion exposed removed command: %s", out)
 	}
-	for _, name := range []string{"deploy", "update", "get", "list", "delete", "start", "stop", "scale", "status", "artifact", "runs"} {
+	for _, name := range []string{"deploy", "update", "get", "list", "delete", "start", "stop", "scale", "status", "artifact", "runs", "list-versions", "rollback", "list-tags", "add-tag", "delete-tag", "list-snapshots", "take-snapshot", "resume-snapshot"} {
 		if !completed[name] {
 			t.Errorf("completion omitted %s: %s", name, out)
 		}

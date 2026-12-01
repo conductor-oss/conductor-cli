@@ -177,6 +177,7 @@ func (a *app) command() *cobra.Command {
 	_ = root.RegisterFlagCompletionFunc("progress", cobra.FixedCompletions([]string{"auto", "plain", "tty", "never"}, cobra.ShellCompDirectiveNoFileComp))
 	f.BoolVarP(&a.verbose, "verbose", "v", false, "Print debug logs")
 	f.IntVar(&a.pageSize, "page-size", 0, "Foundry page size (1-100; omitted uses the server default)")
+	// TODO: Add a terminal interface when TUI support is implemented.
 	root.MarkFlagsMutuallyExclusive("json", "csv", "format")
 	artifact := &cobra.Command{Use: "artifact", Short: "Upload project archives", Args: cobra.NoArgs}
 	root.AddCommand(artifact, a.loginCommand(), a.ssoCommand(), a.logoutCommand(), a.identityCommand(), a.runsCommand(), a.workspaceCommand(), a.runtimeCommand(), a.configCommand())

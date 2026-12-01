@@ -27,6 +27,7 @@ func (c *Client) GetRevision(ctx context.Context, id string, version uint32) (Re
 	return Revision{}, fault.New(3, fmt.Sprintf("revision v%d not found", version))
 }
 func (c *Client) RollbackDeployment(_ context.Context, _ string, _ uint32) (Accepted, error) {
+	// TODO: Implement rollback when Foundry v1 provides a rollback route and artifact upgrade support.
 	return Accepted{}, unsupported("rollback (artifact upgrade is not implemented)")
 }
 func (c *Client) UpgradeDeployment(ctx context.Context, id, artifactID string) (Accepted, error) {
@@ -37,6 +38,7 @@ func (c *Client) UpgradeDeployment(ctx context.Context, id, artifactID string) (
 	return result, err
 }
 func (c *Client) RequireRevisionCreation(_ context.Context, _ string) error {
+	// TODO: Enable artifact updates once Foundry v1 implements upgradeDeployment.
 	// OPTIONS advertises the upgrade stub and cannot prove it is implemented.
 	return unsupported("artifact upgrade")
 }

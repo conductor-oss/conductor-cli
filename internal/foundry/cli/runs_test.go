@@ -72,6 +72,19 @@ func TestRunFiltersAndValidation(t *testing.T) {
 	}
 }
 
+func TestTUIUnavailable(t *testing.T) {
+	for _, args := range [][]string{{"--help"}, {"list", "--help"}} {
+		code, out, err := invoke(t, "", args, "")
+		if code != 0 || strings.Contains(out, "tui") {
+			t.Fatalf("%d %s %s", code, out, err)
+		}
+	}
+	code, _, err := invoke(t, "", []string{"--tui"}, "")
+	if code != 2 || !strings.Contains(err, "unknown flag: --tui") {
+		t.Fatal(err)
+	}
+}
+
 func TestRunCancellation(t *testing.T) {
 	t.Run("cancel waits for cancellation", func(t *testing.T) {
 		var cancels, reads atomic.Int32
