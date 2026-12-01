@@ -1,0 +1,6 @@
+{
+  "cpuTargetPercent": 60,
+  "memoryTargetPercent": 75,
+  "evaluationIntervalSeconds": 60,
+  "scaleDownStabilizationSeconds": 300
+}

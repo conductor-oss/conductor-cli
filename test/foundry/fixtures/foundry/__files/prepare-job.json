@@ -1,0 +1,25 @@
+{
+  "runId": "0199a013-0001-7000-8000-000000000006",
+  "state": "SUCCEEDED",
+  "action": "PREPARE_ARTIFACT",
+  "subject": {
+    "kind": "ARTIFACT",
+    "id": "0199a013-0001-7000-8000-000000000004",
+    "url": "/api/v1/artifacts/0199a013-0001-7000-8000-000000000004"
+  },
+  "createdAt": "2026-10-01T12:00:00Z",
+  "updatedAt": "2026-10-01T12:00:00Z",
+  "completedAt": "2026-10-01T12:00:00Z",
+  "stages": [],
+  "cancellationRequested": false,
+  "error": null,
+  "result": {
+    "resources": [
+      {
+        "kind": "ARTIFACT",
+        "id": "0199a013-0001-7000-8000-000000000004",
+        "url": "/api/v1/artifacts/0199a013-0001-7000-8000-000000000004"
+      }
+    ]
+  }
+}

@@ -98,6 +98,8 @@ func defaultManDirectory() (string, error) {
 }
 
 func exportManPages(root *cobra.Command, directory string) error {
+	restore := includeFoundryManuals(root)
+	defer restore()
 	for _, section := range []string{"man1", "man7"} {
 		if err := os.MkdirAll(filepath.Join(directory, section), 0o755); err != nil { //nolint:gosec // Manual directories are public and searchable.
 			return err

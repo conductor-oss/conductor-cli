@@ -1,0 +1,9 @@
+{
+  "uploadId": "signed-upload-token",
+  "uploadUrl": "{{request.baseUrl}}/storage/upload",
+  "headers": {
+    "Content-Type": "application/zip"
+  },
+  "method": "PUT",
+  "expiresAt": "2099-01-01T00:00:00Z"
+}

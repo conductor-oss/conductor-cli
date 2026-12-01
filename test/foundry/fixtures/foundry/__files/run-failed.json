@@ -1,0 +1,23 @@
+{
+  "runId": "0199a013-0001-7000-8000-000000000002",
+  "state": "FAILED",
+  "action": "CREATE_DEPLOYMENT",
+  "subject": {
+    "kind": "DEPLOYMENT",
+    "id": "0199a013-0001-7000-8000-000000000001",
+    "url": "/api/v1/deployments/0199a013-0001-7000-8000-000000000001"
+  },
+  "createdAt": "2026-10-01T12:00:00Z",
+  "updatedAt": "2026-10-01T12:00:00Z",
+  "completedAt": "2026-10-01T12:00:00Z",
+  "stages": [],
+  "cancellationRequested": false,
+  "error": {
+    "code": "JOB_FAILED",
+    "category": "PROVIDER",
+    "message": "Job failed",
+    "retryable": false,
+    "correlationId": "0199a013-0001-7000-8000-000000000002",
+    "runId": "0199a013-0001-7000-8000-000000000002"
+  }
+}

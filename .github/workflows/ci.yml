@@ -50,6 +50,9 @@ jobs:
       id: tests
       run: task test:json
 
+    - name: Run Foundry WireMock tests
+      run: task test:foundry
+
     - name: Convert test results to JUnit format
       id: test-report
       if: always() && (steps.tests.outcome == 'success' || steps.tests.outcome == 'failure')
