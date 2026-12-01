@@ -50,10 +50,6 @@ type TokenSource interface {
 // EnvBuilder builds the subprocess environment from Conductor's connection config:
 // it strips inherited AGENTSPAN_* vars, sets the server URL, disables the SDK's
 // embedded-server auto-start, and forwards the resolved JWT as AGENTSPAN_AUTH_TOKEN.
-//
-// Cross-component note (design §7): forwarding the JWT — rather than a legacy API
-// key — requires the Python/TypeScript SDKs to authenticate with AGENTSPAN_AUTH_TOKEN.
-// This is the single cross-component dependency of the port.
 type EnvBuilder struct {
 	BaseURL string
 	Tokens  TokenSource // nil => anonymous

@@ -122,6 +122,19 @@ which conductor        # e.g. /opt/homebrew/bin/conductor
 conductor --version
 ```
 
+### Shell completion and manuals
+
+For completion setup, run `conductor completion <shell> --help` with `bash`, `zsh`,
+`fish`, or `powershell`.
+
+Install and read the manuals:
+
+```sh
+conductor man
+man conductor-workflow-start
+man 7 conductor-workers
+```
+
 ### Manual Installation
 
 Download the appropriate binary for your platform from the [releases page](https://github.com/conductor-oss/conductor-cli/releases):

@@ -34,9 +34,7 @@ import (
 )
 
 const (
-	// OSS Conductor server download URL template
-	// Version is substituted: "latest" or specific version like "3.32.0". The bucket
-	// carries a subset of the server repo's tags, so not every tag resolves here.
+	// Substitute "latest" or a published server JAR version.
 	ossJarURLTemplate = "https://conductor-server.s3.us-east-2.amazonaws.com/conductor-server-%s.jar"
 
 	jarFileName = "conductor-server.jar"
@@ -72,32 +70,10 @@ var (
 	serverStartCmd = &cobra.Command{
 		Use:   "start",
 		Short: "Start a local Conductor server",
-		Long: `Start a local Conductor server for development and testing.
-
-The server runs as a background process and listens on port 8080 by default.
-The server JAR file is downloaded automatically on first run.
-
-Server Types:
-  --oss     Use the open-source Conductor server (default)
-  --orkes   Use the Orkes Conductor server (coming soon)
-
-Requirements:
-  - Java 21 or higher must be installed and available in PATH
-
-The server files are stored in ~/.conductor-cli/server/
-
-Examples:
-  # Start OSS Conductor server (default)
-  conductor server start
-
-  # Start with specific version
-  conductor server start --version 3.32.0
-
-  # Start on a different port
-  conductor server start --port 9090
-
-  # Run in foreground mode
-  conductor server start --foreground`,
+		Long: `Start a local Conductor server in the background on port 8080. Use Java 25
+or higher in PATH. Downloads the server JAR on first use.
+See conductor-server(7) for version selection, storage, and foreground examples.`,
+		Example:      `  conductor server start`,
 		RunE:         startServer,
 		SilenceUsage: true,
 	}
@@ -129,19 +105,9 @@ Examples:
 	serverUpdateCmd = &cobra.Command{
 		Use:   "update",
 		Short: "Update the local Conductor server to the latest version",
-		Long: `Re-download the Conductor server JAR to get the latest version.
-
-Since the 'latest' tag is a floating reference that gets updated periodically,
-this command forces a fresh download to ensure you have the newest version.
-
-The server must be stopped before updating.
-
-Examples:
-  # Update to the latest version
-  conductor server update
-
-  # Update a specific version
-  conductor server update --version 3.32.0`,
+		Long: `Download a fresh server JAR. Stop the server first.
+See conductor-server(7) for version selection and update examples.`,
+		Example:      `  conductor server update`,
 		RunE:         updateServer,
 		SilenceUsage: true,
 	}

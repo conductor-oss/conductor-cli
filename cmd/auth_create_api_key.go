@@ -69,32 +69,11 @@ var authCmd = &cobra.Command{
 var createAPIKeyCmd = &cobra.Command{
 	Use:   "create-api-key",
 	Short: "Create an application access key from the browser and save it as a profile",
-	Long: `Sign in to an Orkes Conductor server from your browser, create an access
-key for your application, and save it as a CLI profile. No key or
-secret is typed, pasted or printed.
-
-The CLI opens the server's /cli/approve page and listens on 127.0.0.1 for its
-answer. After you click Approve, the page finds or creates your application
-(--name, default "default_app") and hands a new access key to the CLI, which
-checks it and saves ~/.conductor-cli/config-<profile>.yaml.
-
-Before opening anything it checks the server:
-  - open-source Conductor needs no key: "create-api-key failed (oss_server)"
-  - no CLI_APPROVAL in <server>/context.js: "create-api-key failed (no_approval_page)"
-
-In that case, or when the browser runs on another computer (SSH, a container),
-create a key under Access Control -> Applications and run 'conductor config save'.
-
-Without --server it asks, defaulting to Developer Edition
-(https://developer.orkescloud.com). The profile defaults to "developer" there,
-else the host's first label (acme for acme.orkesconductor.com).`,
-	Example: `  # Developer Edition, application "default_app" (the default --name)
-  conductor auth create-api-key --name default_app
-
-  # Another server, saved as profile "acme"
-  conductor auth create-api-key --server https://acme.orkesconductor.com --name default_app
-
-  # Name the application and the profile yourself, then use it
+	Long: `Sign in to an Orkes Conductor server from your browser, create an application
+access key, and save it as a CLI profile. No key or secret is typed, pasted,
+or printed. The server must support CLI approval. See conductor-auth(1) for
+server selection, profiles, and manual setup when browser approval is unavailable.`,
+	Example: `  conductor auth create-api-key --name default_app
   conductor auth create-api-key --server https://acme.orkesconductor.com --name billing-agent --profile prod
   conductor --profile prod workflow list`,
 	Args: cobra.NoArgs,

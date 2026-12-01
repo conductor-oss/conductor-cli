@@ -27,6 +27,10 @@ func TestCLIProcess(t *testing.T) {
 		t.Fatal("missing CLI argument separator")
 	}
 	os.Args = append([]string{"conductor"}, os.Args[separator+1:]...)
+	if os.Getenv("CONDUCTOR_TEST_OFFLINE") == "1" {
+		http.DefaultTransport = offlineTransport{}
+		Version = "v0.0.1"
+	}
 	Execute(context.Background())
 	os.Exit(0)
 }
@@ -73,6 +77,7 @@ func TestCLIHelpWithoutConfiguration(t *testing.T) {
 	t.Parallel()
 	for _, args := range [][]string{
 		{"--help"}, {"workflow", "--help"}, {"worker", "stdio", "--help"}, {"config", "save", "--help"},
+		{"auth", "create-api-key", "--help"}, {"integration", "create", "--help"},
 	} {
 		t.Run(strings.Join(args, " "), func(t *testing.T) {
 			t.Parallel()
@@ -84,6 +89,23 @@ func TestCLIHelpWithoutConfiguration(t *testing.T) {
 				t.Fatalf("redirected help contains terminal controls: %q", out)
 			}
 		})
+	}
+}
+
+func TestCLIAuthFailureWithNewProfile(t *testing.T) {
+	t.Parallel()
+	command := cliCommand(t, "auth", "create-api-key", "--profile", "new-profile", "--name", "!")
+	command.Env = append(command.Env, "CONDUCTOR_AUTH_TOKEN=invalid-token")
+	var stdout, stderr bytes.Buffer
+	command.Stdout, command.Stderr = &stdout, &stderr
+	err := command.Run()
+	var exit *exec.ExitError
+	if !errors.As(err, &exit) || exit.ExitCode() != 1 || stdout.Len() != 0 {
+		t.Fatalf("exit=%v stdout=%q stderr=%q", err, &stdout, &stderr)
+	}
+	want := "Error: create-api-key failed (invalid_name): invalid --name \"!\": use 1-64 letters, digits, spaces, _ . or -, starting with a letter or digit\n"
+	if stderr.String() != want {
+		t.Fatalf("stderr=%q; want %q", &stderr, want)
 	}
 }
 
