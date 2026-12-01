@@ -13,6 +13,9 @@ func init() {
 	browser.Stdout, browser.Stderr = io.Discard, io.Discard
 }
 
+// openBrowser delegates default-browser selection to github.com/cli/browser:
+// xdg-open on Linux (with fallback launchers), open on macOS, and ShellExecute
+// on Windows. Keep platform dispatch in the library so OS preferences apply.
 func openBrowser(ctx context.Context, link string) error {
 	done := make(chan error, 1)
 	go func() { done <- browser.OpenURL(link) }()

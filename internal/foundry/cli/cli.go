@@ -181,6 +181,8 @@ func (a *app) command() *cobra.Command {
 	root.MarkFlagsMutuallyExclusive("json", "csv", "format")
 	artifact := &cobra.Command{Use: "artifact", Short: "Upload project archives", Args: cobra.NoArgs}
 	root.AddCommand(artifact, a.loginCommand(), a.ssoCommand(), a.logoutCommand(), a.identityCommand(), a.runsCommand(), a.workspaceCommand(), a.runtimeCommand(), a.configCommand())
+	// TODO: Implement signupCommand and register it under foundry.
+	// root.AddCommand(a.signupCommand())
 	a.addOperations(root, artifact)
 	configureCompletion(root)
 	return root
