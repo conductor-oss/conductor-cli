@@ -40,8 +40,8 @@ reject extra or empty sources, and check generated pages for every public comman
 From the repository root:
 
 ```sh
-go run . man --output /tmp/conductor-man
-man -l /tmp/conductor-man/man1/conductor-workflow-start.1
+go run . man --view workflow-start
+go run . man --view 7 workers
 go test ./cmd -run 'TestMan|TestCommandLongWordLimit'
 ```
 
