@@ -35,19 +35,31 @@ var manualDate = time.Date(2026, time.November, 30, 0, 0, 0, 0, time.UTC)
 
 func manCommand() *cobra.Command {
 	var output string
+	var view bool
 	cmd := &cobra.Command{
-		Use: "man", Short: "Install command and guide man pages", GroupID: "config",
+		Use: "man [section] [page]", Short: "Install or view man pages", GroupID: "config",
 		Long: `Install manuals under $XDG_DATA_HOME/man, or ~/.local/share/man when unset.
-Use --output to choose another directory. Creates man1 and man7 and replaces
-matching pages. No server configuration or credentials are required.
-Repeat after upgrading. If your man reader cannot find the pages, add the
-installation directory to MANPATH.`,
+Use --view [section] page to read without installing. Names may omit conductor-.
+Section 1 is searched before section 7. Use --output to change the installation
+directory. Repeat installation after upgrading.`,
 		Example: `  conductor man
-  man conductor-workflow-start
-  man 7 conductor-workers
+  conductor man --view workflow
+  conductor man --view 7 server
   conductor man --output ./manuals`,
-		Args: cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, _ []string) error {
+		Args: func(cmd *cobra.Command, args []string) error {
+			if !view {
+				return cobra.NoArgs(cmd, args)
+			}
+			if len(args) < 1 || len(args) > 2 {
+				return errors.New("use --view [section] page")
+			}
+			return nil
+		},
+		ValidArgsFunction: completeManView,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if view {
+				return viewManPage(cmd, args)
+			}
 			directory := output
 			if !cmd.Flags().Changed("output") {
 				var err error
@@ -69,6 +81,8 @@ installation directory to MANPATH.`,
 		},
 	}
 	cmd.Flags().StringVar(&output, "output", "", "Override the user manual directory (contains man1 and man7)")
+	cmd.Flags().BoolVar(&view, "view", false, "Read a manual with the system man reader without installing")
+	cmd.MarkFlagsMutuallyExclusive("view", "output")
 	return cmd
 }
 
