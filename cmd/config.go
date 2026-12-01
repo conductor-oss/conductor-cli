@@ -47,24 +47,10 @@ var configCmd = &cobra.Command{
 var configSaveCmd = &cobra.Command{
 	Use:   "save",
 	Short: "Save configuration to file (interactive)",
-	Long: `Interactively configure and save server and authentication settings.
-
-Named profiles are saved to ~/.conductor-cli/config-<profile>.yaml. The default
-configuration is saved to ~/.conductor-cli/config.yaml — leave the profile name
-empty at the prompt, or pass --profile default.
-
-If a configuration already exists, you can press Enter to keep existing values.
-
-Examples:
-  # Save the default configuration (press Enter at the profile prompt)
-  conductor config save
-
-  # Same thing, without the prompt
-  conductor config save --profile default
-
-  # Save to a named profile
-  conductor config save --profile production
-`,
+	Long: `Interactively save server and authentication settings. Leave the profile name empty
+for the default configuration, or use --profile NAME. Press Enter to keep existing
+values. See conductor-configuration(7) for file locations and profile examples.`,
+	Example: `  conductor config save`,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		profileName := profile
 
@@ -88,17 +74,10 @@ Examples:
 }
 
 var configListCmd = &cobra.Command{
-	Use:   "list",
-	Short: "List all configuration profiles",
-	Long: `List all configuration profiles in ~/.conductor-cli directory.
-
-Shows the default configuration (config.yaml) as "default", plus every named
-profile (config-<profile>.yaml).
-
-Examples:
-  # List all config profiles
-  conductor config list
-`,
+	Use:     "list",
+	Short:   "List all configuration profiles",
+	Long:    `List the default and named profiles in ~/.conductor-cli.`,
+	Example: `  conductor config list`,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		configDir, err := cliconfig.Dir()
 		if err != nil {
@@ -160,20 +139,9 @@ Examples:
 var configDeleteCmd = &cobra.Command{
 	Use:   "delete [profile]",
 	Short: "Delete a configuration file",
-	Long: `Delete a configuration profile.
-
-Profile can be specified either as a positional argument or via --profile flag.
-
-Examples:
-  # Delete a named profile using positional argument
-  conductor config delete production
-
-  # Delete a named profile using --profile flag
-  conductor config delete --profile production
-
-  # Delete without confirmation
-  conductor config delete production -y
-`,
+	Long: `Delete a configuration profile named as an argument or with --profile.
+See conductor-configuration(7) for examples.`,
+	Example: `  conductor config delete production`,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		configDir, err := cliconfig.Dir()
 		if err != nil {
@@ -451,27 +419,12 @@ func warnStrayDefaultFile(configDir string) {
 var configShowCmd = &cobra.Command{
 	Use:   "show",
 	Short: "Show the effective configuration and where each value came from",
-	Long: `Show the configuration the CLI actually resolved, with the origin of each value.
-
-Command-line flags override individual settings. Everything else comes from a
-single source, never a mix of two:
-
-  --config <path> or --profile <name>   that file; environment ignored
-  any CONDUCTOR_* variable set          the environment; the config file is not read
-  otherwise                             ~/.conductor-cli/config.yaml
-
-Secrets are masked unless --show-secrets is passed.
-
-Examples:
-  # Show the effective configuration
-  conductor config show
-
-  # Show what a named profile resolves to
-  conductor --profile production config show
-
-  # Machine-readable output
-  conductor config show --json
-`,
+	Long: `Show effective settings and their sources. Flags override individual values;
+remaining values come from one file or the environment. Secrets are masked
+unless --show-secrets is passed. See conductor-configuration(7) for precedence
+rules and profile examples.`,
+	Example: `  conductor config show
+  conductor config show --json`,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		if configDir, err := cliconfig.Dir(); err == nil {
 			warnStrayDefaultFile(configDir)

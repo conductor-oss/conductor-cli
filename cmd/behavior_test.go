@@ -27,6 +27,10 @@ func TestCLIProcess(t *testing.T) {
 		t.Fatal("missing CLI argument separator")
 	}
 	os.Args = append([]string{"conductor"}, os.Args[separator+1:]...)
+	if os.Getenv("CONDUCTOR_TEST_OFFLINE") == "1" {
+		http.DefaultTransport = offlineTransport{}
+		Version = "v0.0.1"
+	}
 	Execute(context.Background())
 	os.Exit(0)
 }

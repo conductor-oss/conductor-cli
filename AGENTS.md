@@ -2,6 +2,17 @@
 
 > Optimized reference for LLMs and AI assistants using the Conductor CLI.
 
+## CLI documentation
+
+Let Cobra generate section 1 pages for every public command, including syntax,
+flags, examples, and command links. Keep handwritten `cmd/manual/man1/*.md`
+sources only for the root and its immediate subcommands. Put longer descriptions
+and uncommon examples there; keep `--help` concise. Do not add Markdown files for
+deeper subcommands. Section 7 guides in `cmd/manual/man7/` are fully authored.
+
+Follow [the manual source guide](cmd/manual/README.md) when adding or changing
+commands. Run `go test ./cmd -run 'TestMan|TestCommandLongWordLimit'`.
+
 ## Quick Overview
 
 Conductor CLI (`conductor`) is a command-line tool for managing Netflix Conductor workflows, executions, tasks, webhooks, and schedules. It connects to Conductor server instances for workflow orchestration.
@@ -273,7 +284,7 @@ Columns: NAME, WEBHOOK ID, WORKFLOWS, URL
 
 ### Schedule Commands
 
-> **Note:** Schedule commands work against both OSS Conductor and Orkes Conductor. The OSS server must include the `scheduler` module — the default jar from `conductor-oss/conductor` (used by `conductor server start`) ships it. Custom OSS builds that omit the module will return 404 with a hint message.
+> **Availability:** OSS and Enterprise with the scheduler enabled.
 
 | Command | Description | Required Args | Optional Flags | Example |
 |---------|-------------|---------------|----------------|---------|

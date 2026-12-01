@@ -87,7 +87,7 @@ var (
 		Short:        "Batch poll for tasks of a certain type",
 		RunE:         pollTasks,
 		SilenceUsage: true,
-		Example:      "task poll my_task_type --count 5 --worker-id worker1",
+		Example:      "conductor task poll my_task_type --count 5 --worker-id worker1",
 	}
 
 	taskUpdateExecutionCmd = &cobra.Command{
@@ -95,7 +95,7 @@ var (
 		Short:        "Update a task by reference name",
 		RunE:         updateTaskByRefName,
 		SilenceUsage: true,
-		Example:      "task update-execution --workflow-id <id> --task-ref-name <name> --status COMPLETED --output '{\"key\":\"value\"}'",
+		Example:      "conductor task update-execution --workflow-id <id> --task-ref-name <name> --status COMPLETED --output '{\"key\":\"value\"}'",
 	}
 
 	taskSignalCmd = &cobra.Command{
@@ -103,7 +103,7 @@ var (
 		Short:        "Signal a task asynchronously",
 		RunE:         signalTaskAsync,
 		SilenceUsage: true,
-		Example:      "task signal --workflow-id <id> --status COMPLETED --output '{\"key\":\"value\"}'",
+		Example:      "conductor task signal --workflow-id <id> --status COMPLETED --output '{\"key\":\"value\"}'",
 	}
 
 	taskSignalSyncCmd = &cobra.Command{
@@ -111,7 +111,7 @@ var (
 		Short:        "Signal a task synchronously",
 		RunE:         signalTaskSync,
 		SilenceUsage: true,
-		Example:      "task signal-sync --workflow-id <id> --status COMPLETED --output '{\"key\":\"value\"}'",
+		Example:      "conductor task signal-sync --workflow-id <id> --status COMPLETED --output '{\"key\":\"value\"}'",
 	}
 )
 
@@ -417,11 +417,7 @@ func updateTaskByRefName(cmd *cobra.Command, args []string) error {
 	return nil
 }
 
-// signalUnsupportedOnOSS returns an error when signal operations are invoked
-// against an OSS server. OSS Conductor does not implement the signal endpoints
-// (POST /tasks/{workflowId}/{status}/signal[/sync]); calling them there causes
-// the server to misinterpret the "signal" path segment as a TaskResult.Status,
-// producing a confusing type-conversion error. Signal is Enterprise-only.
+// signalUnsupportedOnOSS restricts signal commands to Enterprise connections.
 func signalUnsupportedOnOSS() error {
 	if !isEnterpriseServer() {
 		return errors.New("task signal is not supported in OSS Conductor; signal operations are only available in Orkes Conductor (Enterprise)")

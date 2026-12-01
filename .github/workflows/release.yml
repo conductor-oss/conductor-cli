@@ -150,10 +150,13 @@ jobs:
             bin.install "conductor_darwin_amd64" => "conductor" if Hardware::CPU.intel? && OS.mac?
             bin.install "conductor_linux_arm64" => "conductor" if Hardware::CPU.arm? && OS.linux?
             bin.install "conductor_linux_amd64" => "conductor" if Hardware::CPU.intel? && OS.linux?
+            system "#{bin}/conductor", "man", "--output", man.to_s
           end
 
           test do
             system "#{bin}/conductor", "--version"
+            assert_path_exists man1/"conductor.1"
+            assert_path_exists man7/"conductor-workers.7"
           end
         end
         EOF
