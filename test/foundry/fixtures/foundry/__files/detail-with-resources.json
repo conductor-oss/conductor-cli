@@ -1,0 +1,80 @@
+{
+  "id": "0199a013-0001-7000-8000-000000000001",
+  "name": "demo",
+  "kind": "WORKER",
+  "intentVersion": 2,
+  "desiredState": "ACTIVE",
+  "desiredRevisionId": "0199a013-0001-7000-8000-000000000005",
+  "desiredArtifactId": "0199a013-0001-7000-8000-000000000004",
+  "desiredConfiguration": {
+    "destinationName": "local-k8s",
+    "capacity": {
+      "mode": "PROVISIONED",
+      "minInstances": 1,
+      "maxInstances": 1,
+      "resourceClass": null,
+      "maxConcurrency": null
+    },
+    "endPolicy": null,
+    "observationIntervalSeconds": 60,
+    "workerAuthentication": null
+  },
+  "observed": {
+    "state": "READY",
+    "activeRevisionId": "0199a013-0001-7000-8000-000000000005",
+    "activeArtifactId": "0199a013-0001-7000-8000-000000000004",
+    "observedIntentVersion": 2,
+    "effectiveConfiguration": {
+      "destinationName": "local-k8s",
+      "capacity": {
+        "mode": "PROVISIONED",
+        "minInstances": 1,
+        "maxInstances": 1,
+        "resourceClass": null,
+        "maxConcurrency": null
+      },
+      "endPolicy": null,
+      "observationIntervalSeconds": 60,
+      "workerAuthentication": null
+    },
+    "cleanupState": "NOT_REQUIRED",
+    "conditions": [],
+    "observedAt": "2026-10-01T12:00:00Z"
+  },
+  "owner": {
+    "id": "local-dev",
+    "kind": "USER"
+  },
+  "audit": {
+    "createdAt": "2026-10-01T12:00:00Z",
+    "updatedAt": "2026-10-01T12:00:00Z",
+    "createdBy": {
+      "id": "local-dev",
+      "kind": "USER"
+    }
+  },
+  "workspaceId": "workspace",
+  "resources": [
+    {
+      "kind": "POD",
+      "name": "pod-0123456789abcdef01234567",
+      "state": "READY",
+      "resources": {
+        "cpuRequest": "100m",
+        "cpuLimit": "1",
+        "memoryRequest": "128Mi",
+        "memoryLimit": "512Mi"
+      }
+    }
+  ],
+  "resourcesStatus": "COMPLETE",
+  "resourcesObservedAt": "2026-10-01T12:00:00Z",
+  "latestRun": {
+    "runId": "0199a013-0001-7000-8000-000000000002",
+    "action": "CREATE_DEPLOYMENT",
+    "state": "SUCCEEDED",
+    "createdAt": "2026-10-01T12:00:00Z",
+    "updatedAt": "2026-10-01T12:00:00Z",
+    "statusUrl": "/api/v1/runs/0199a013-0001-7000-8000-000000000002"
+  }
+}

@@ -1,0 +1,2 @@
+headers: ["NAME", "ID", "STATE", "DESTINATION"]
+rows: [["default", "workspace", "READY", "local-k8s"]]
