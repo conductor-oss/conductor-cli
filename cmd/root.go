@@ -21,6 +21,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/charmbracelet/fang"
 	"github.com/conductor-oss/conductor-cli/internal"
 	"github.com/conductor-oss/conductor-cli/internal/cliconfig"
 	"github.com/conductor-oss/conductor-cli/internal/transport"
@@ -28,7 +29,6 @@ import (
 	"github.com/conductor-sdk/conductor-go/sdk/client"
 	sdklog "github.com/conductor-sdk/conductor-go/sdk/log"
 	"github.com/conductor-sdk/conductor-go/sdk/settings"
-	cc "github.com/ivanpirog/coloredcobra"
 	log "github.com/sirupsen/logrus"
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
@@ -224,22 +224,7 @@ var rootCmd = &cobra.Command{
 }
 
 func Execute(ctx context.Context) {
-	cc.Init(&cc.Config{
-		RootCmd:         rootCmd,
-		Headings:        cc.Red + cc.Bold,
-		Commands:        cc.Red + cc.Bold,
-		CmdShortDescr:   cc.None,
-		ExecName:        cc.Red + cc.Bold,
-		Flags:           cc.Red + cc.Bold,
-		FlagsDataType:   cc.Red,
-		FlagsDescr:      cc.None,
-		Aliases:         cc.Red + cc.Bold,
-		Example:         cc.Italic,
-		NoExtraNewlines: true,
-	})
-
-	err := rootCmd.ExecuteContext(ctx)
-	if err != nil {
+	if err := fang.Execute(ctx, rootCmd); err != nil {
 		os.Exit(1)
 	}
 }
