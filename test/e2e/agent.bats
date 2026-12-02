@@ -14,9 +14,10 @@
 
 AGENT_NAME="e2e_agent_probe"
 
-# A model verified to exist; the `agent init` default (openai/gpt-4o) is not
-# usable unless an OpenAI key happens to be configured — see #103.
-LLM_MODEL="anthropic/claude-haiku-4-5-20251001"
+# A model verified to exist. `agent init` now picks a model for whichever provider
+# is actually configured (see #103), but these live tests pin an explicit model so a
+# single org var (CONDUCTOR_AGENT_ANTHROPIC_MODEL) flips every SDK's e2e model at once.
+LLM_MODEL="${CONDUCTOR_AGENT_ANTHROPIC_MODEL:-anthropic/claude-haiku-4-5-20251001}"
 
 setup_file() {
     # Ensure the CLI binary exists

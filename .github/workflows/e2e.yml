@@ -464,6 +464,8 @@ jobs:
       env:
         CONDUCTOR_SERVER_URL: http://localhost:8080/api
         CONDUCTOR_SERVER_TYPE: OSS
+        ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        CONDUCTOR_AGENT_ANTHROPIC_MODEL: ${{ vars.E2E_TEST_ANTHROPIC_MODEL || 'anthropic/claude-haiku-4-5-20251001' }}
       run: |
         bats --filter-tags 'tier:nightly,needs:llm' test/e2e/ --show-output-of-passing-tests
 

@@ -40,6 +40,19 @@ const (
 	defaultInitMaxTurns        = 25
 )
 
+// resolveInitModel picks a scaffolding model for `agent init` based on which provider
+// is actually configured in the environment. It reuses the aiProviders registry from
+// doctor.go: the first configured provider's first example model wins; if none is
+// configured it falls back to defaultInitModel.
+func resolveInitModel() string {
+	for _, p := range aiProviders {
+		if isProviderConfigured(p) && len(p.models) > 0 {
+			return p.models[0]
+		}
+	}
+	return defaultInitModel
+}
+
 var agentCmd = &cobra.Command{
 	Use:     "agent",
 	Aliases: []string{"a"},
@@ -320,7 +333,7 @@ var agentInitCmd = &cobra.Command{
 		name := args[0]
 		model := initModel
 		if model == "" {
-			model = defaultInitModel
+			model = resolveInitModel()
 		}
 		cfg := map[string]any{
 			"name":         name,
@@ -481,7 +494,7 @@ func init() {
 	agentPruneCmd.Flags().BoolVar(&pruneArchive, "archive", false, "Archive tasks instead of hard-deleting")
 	agentPruneCmd.Flags().BoolVar(&pruneDryRun, "dry-run", false, "Show what would be pruned without deleting")
 
-	agentInitCmd.Flags().StringVarP(&initModel, "model", "", "", "LLM model (default: "+defaultInitModel+")")
+	agentInitCmd.Flags().StringVarP(&initModel, "model", "", "", "LLM model (default: a model for the first configured provider, else "+defaultInitModel+")")
 	agentInitCmd.Flags().StringVarP(&initStrategy, "strategy", "s", "", "Multi-agent strategy (handoff, sequential, parallel, ...)")
 	agentInitCmd.Flags().StringVarP(&initFormat, "format", "f", "yaml", "Output format: yaml or json")
 
