@@ -125,7 +125,7 @@ func TestLoginCallback(t *testing.T) {
 			if res.KeyID != "k1" || res.Secret != "v1" || res.AppName != "coding-agent" {
 				t.Fatalf("got %+v", res)
 			}
-			res.finish(loginOutcome{http.StatusOK, "You're connected", "ok"})
+			res.finish(loginOutcome{status: http.StatusOK, title: "You're connected", body: "ok"})
 			if rec := <-done; rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "connected") {
 				t.Fatalf("got %d %s", rec.Code, rec.Body)
 			}
@@ -140,7 +140,7 @@ func TestLoginCallback(t *testing.T) {
 		done := make(chan *httptest.ResponseRecorder)
 		go func() { done <- postCallback(h, "null", good) }()
 		res := <-h.results
-		res.finish(loginOutcome{http.StatusBadGateway, "Not connected", "rejected"})
+		res.finish(loginOutcome{status: http.StatusBadGateway, title: "Not connected", body: "rejected"})
 		rec := <-done
 		if rec.Code != http.StatusBadGateway || strings.Contains(rec.Body.String(), "You&#39;re connected") {
 			t.Fatalf("got %d %s", rec.Code, rec.Body)
@@ -193,6 +193,106 @@ func TestLoginCallback(t *testing.T) {
 			t.Fatalf("got %q", got)
 		}
 	})
+
+	// A page that posts return=1 is sent back to /cli/approve?result=… on its
+	// own origin, so conductor-ui shows the result.
+	withReturn := func(v neturl.Values) neturl.Values {
+		out := neturl.Values{"return": {"1"}}
+		for k, vs := range v {
+			out[k] = vs
+		}
+		return out
+	}
+	redirectedTo := func(t *testing.T, rec *httptest.ResponseRecorder) neturl.Values {
+		t.Helper()
+		if rec.Code != http.StatusSeeOther {
+			t.Fatalf("got %d %s", rec.Code, rec.Body)
+		}
+		loc, err := neturl.Parse(rec.Header().Get("Location"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := loc.Scheme + "://" + loc.Host + loc.Path; got != ui+loginApprovePath {
+			t.Fatalf("redirected to %s", loc)
+		}
+		return loc.Query()
+	}
+
+	t.Run("return=1: connected redirects with the profile, never the key", func(t *testing.T) {
+		h := loginCallbackHandler("s3cr3t-state", ui)
+		done := make(chan *httptest.ResponseRecorder)
+		go func() { done <- postCallback(h, "null", withReturn(good)) }()
+		res := <-h.results
+		res.finish(loginOutcome{status: http.StatusOK, result: resultConnected, profile: "acme"})
+		rec := <-done
+		q := redirectedTo(t, rec)
+		if q.Get("result") != "connected" || q.Get("profile") != "acme" {
+			t.Fatalf("query %v", q)
+		}
+		if loc := rec.Header().Get("Location"); strings.Contains(loc, "v1") || strings.Contains(loc, "k1") {
+			t.Fatalf("key leaked into %s", loc)
+		}
+	})
+
+	t.Run("return=1: a rejected key redirects as not_connected", func(t *testing.T) {
+		h := loginCallbackHandler("s3cr3t-state", ui)
+		done := make(chan *httptest.ResponseRecorder)
+		go func() { done <- postCallback(h, "null", withReturn(good)) }()
+		res := <-h.results
+		res.finish(loginOutcome{status: http.StatusBadGateway, result: resultNotConnected})
+		if q := redirectedTo(t, <-done); q.Get("result") != "not_connected" {
+			t.Fatalf("query %v", q)
+		}
+	})
+
+	t.Run("return=1: past the reply wait redirects as check_terminal", func(t *testing.T) {
+		h := loginCallbackHandler("s3cr3t-state", ui)
+		h.replyWait = 20 * time.Millisecond
+		if q := redirectedTo(t, postCallback(h, "null", withReturn(good))); q.Get("result") != "check_terminal" {
+			t.Fatalf("query %v", q)
+		}
+		(<-h.results).finish(loginOutcome{})
+	})
+
+	t.Run("return=1: denied redirects as cancelled", func(t *testing.T) {
+		h := loginCallbackHandler("s3cr3t-state", ui)
+		rec := postCallback(h, "null", withReturn(neturl.Values{"state": {"s3cr3t-state"}, "error": {"access_denied"}}))
+		if q := redirectedTo(t, rec); q.Get("result") != "cancelled" {
+			t.Fatalf("query %v", q)
+		}
+	})
+
+	t.Run("return=1: a failure keeps only a known reason code", func(t *testing.T) {
+		h := loginCallbackHandler("s3cr3t-state", ui)
+		rec := postCallback(h, "null", withReturn(neturl.Values{"state": {"s3cr3t-state"},
+			"error": {"key_create_failed"}, "error_description": {"403 Forbidden"}}))
+		q := redirectedTo(t, rec)
+		if q.Get("result") != "failed" || q.Get("reason") != "key_create_failed" || q.Has("error_description") {
+			t.Fatalf("query %v", q)
+		}
+
+		h = loginCallbackHandler("s3cr3t-state", ui)
+		rec = postCallback(h, "null", withReturn(neturl.Values{"state": {"s3cr3t-state"}, "error": {"<made up>"}}))
+		if q := redirectedTo(t, rec); q.Get("result") != "failed" || q.Has("reason") {
+			t.Fatalf("query %v", q)
+		}
+	})
+
+	t.Run("return=1: a second answer redirects as already_answered", func(t *testing.T) {
+		h := loginCallbackHandler("s3cr3t-state", ui)
+		postCallback(h, "null", withReturn(neturl.Values{"state": {"s3cr3t-state"}, "error": {"access_denied"}}))
+		if q := redirectedTo(t, postCallback(h, "null", withReturn(good))); q.Get("result") != "already_answered" {
+			t.Fatalf("query %v", q)
+		}
+	})
+
+	t.Run("return=1 with the wrong state gets no redirect", func(t *testing.T) {
+		h := loginCallbackHandler("s3cr3t-state", ui)
+		rec := postCallback(h, "null", withReturn(neturl.Values{"state": {"nope"}}))
+		if rec.Code != http.StatusForbidden || rec.Header().Get("Location") != "" {
+			t.Fatalf("got %d %v", rec.Code, rec.Header())
+		}
+	})
 }
 
 // Two approvals racing (a double-clicked Approve): exactly one is delivered,
@@ -213,7 +313,7 @@ func TestLoginCallbackConcurrentDoublePost(t *testing.T) {
 		}
 		select {
 		case res := <-h.results:
-			res.finish(loginOutcome{http.StatusOK, "You're connected", ""})
+			res.finish(loginOutcome{status: http.StatusOK, title: "You're connected"})
 		case <-time.After(5 * time.Second):
 			t.Fatal("no delivery")
 		}

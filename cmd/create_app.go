@@ -203,10 +203,25 @@ func oneLine(s string) string {
 
 // loginOutcome is what the CLI tells the browser after it has checked and
 // saved the key. The callback holds its response open until it arrives.
+// result and profile are for conductor-ui's result page (see sendOutcome);
+// status, title and body for the CLI's own page.
 type loginOutcome struct {
 	status      int
+	result      string
+	profile     string
 	title, body string
 }
+
+// The result codes conductor-ui's /cli/approve?result=<code> page shows.
+const (
+	resultConnected       = "connected"
+	resultNotConnected    = "not_connected"
+	resultCheckTerminal   = "check_terminal"
+	resultCancelled       = "cancelled"
+	resultFailed          = "failed"
+	resultExpired         = "expired"
+	resultAlreadyAnswered = "already_answered"
+)
 
 // loginResult is what the browser hands back: a key, or an error code such as
 // "denied" (with an optional description).
@@ -284,6 +299,27 @@ func (c *loginCallback) deliver(res loginResult) bool {
 	}
 }
 
+// sendOutcome answers a callback that carried the right state. A page that
+// posted return=1 is sent back to its own /cli/approve?result=<code>, so
+// conductor-ui shows the result in its own styling. Only codes go in that URL:
+// never the key, and never text from the browser. Pages that don't ask (older
+// conductor-ui) get the CLI's plain page.
+func (c *loginCallback) sendOutcome(w http.ResponseWriter, r *http.Request, o loginOutcome, reason string) {
+	if r.PostForm.Get("return") != "1" {
+		writeLoginPage(w, o.status, o.title, o.body)
+		return
+	}
+	q := neturl.Values{"result": {o.result}}
+	if o.profile != "" {
+		q.Set("profile", o.profile)
+	}
+	if reason != "" {
+		q.Set("reason", reason)
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	http.Redirect(w, r, c.uiOrigin+loginApprovePath+"?"+q.Encode(), http.StatusSeeOther)
+}
+
 func (c *loginCallback) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Path != loginCallbackPath {
 		writeLoginPage(w, http.StatusNotFound, "Not found", "")
@@ -311,16 +347,24 @@ func (c *loginCallback) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !c.claim() {
-		writeLoginPage(w, http.StatusConflict, "Already answered", "The CLI already got an answer from this page. Check your terminal.")
+		c.sendOutcome(w, r, loginOutcome{status: http.StatusConflict, result: resultAlreadyAnswered,
+			title: "Already answered", body: "The CLI already got an answer from this page. Check your terminal."}, "")
 		return
 	}
 
 	if e := r.PostForm.Get("error"); e != "" {
 		c.deliver(loginResult{Err: oneLine(e), ErrDetail: oneLine(r.PostForm.Get("error_description"))})
 		if isDenied(e) {
-			writeLoginPage(w, http.StatusOK, "Cancelled", "The CLI did not get access. You can close this tab.")
+			c.sendOutcome(w, r, loginOutcome{status: http.StatusOK, result: resultCancelled,
+				title: "Cancelled", body: "The CLI did not get access. You can close this tab."}, "")
 		} else {
-			writeLoginPage(w, http.StatusOK, "Not connected", "The CLI was told the key could not be created. Check your terminal.")
+			// Only a code the CLI knows goes back in the URL.
+			reason := ""
+			if _, ok := approvalSteps[e]; ok {
+				reason = e
+			}
+			c.sendOutcome(w, r, loginOutcome{status: http.StatusOK, result: resultFailed,
+				title: "Not connected", body: "The CLI was told the key could not be created. Check your terminal."}, reason)
 		}
 		return
 	}
@@ -331,22 +375,25 @@ func (c *loginCallback) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if res.KeyID == "" || res.Secret == "" {
 		c.deliver(loginResult{Err: "missing_key"})
-		writeLoginPage(w, http.StatusBadRequest, "Missing key", "The page sent no key. The CLI stopped; check your terminal.")
+		c.sendOutcome(w, r, loginOutcome{status: http.StatusBadRequest, result: resultFailed,
+			title: "Missing key", body: "The page sent no key. The CLI stopped; check your terminal."}, "")
 		return
 	}
 	reply := make(chan loginOutcome, 1)
 	res.reply = reply
 	if !c.deliver(res) {
-		writeLoginPage(w, http.StatusServiceUnavailable, "Not delivered", "The CLI is no longer waiting. Check your terminal.")
+		c.sendOutcome(w, r, loginOutcome{status: http.StatusServiceUnavailable, result: resultExpired,
+			title: "Not delivered", body: "The CLI is no longer waiting. Check your terminal."}, "")
 		return
 	}
 	// Hold the response until the CLI has checked and saved the key, so the
 	// page never says "connected" for a key the server rejected.
 	select {
 	case o := <-reply:
-		writeLoginPage(w, o.status, o.title, o.body)
+		c.sendOutcome(w, r, o, "")
 	case <-time.After(c.replyWait):
-		writeLoginPage(w, http.StatusAccepted, "Check your terminal", "The CLI got the key and is still checking it. Your terminal shows the result.")
+		c.sendOutcome(w, r, loginOutcome{status: http.StatusAccepted, result: resultCheckTerminal,
+			title: "Check your terminal", body: "The CLI got the key and is still checking it. Your terminal shows the result."}, "")
 	case <-r.Context().Done():
 	}
 }
@@ -682,12 +729,12 @@ func runCreateApp(cmd *cobra.Command, _ []string) error {
 
 	path, err := saveVerifiedProfile(dir, profileName, target.APIURL, res.KeyID, res.Secret)
 	if err != nil {
-		res.finish(loginOutcome{http.StatusBadGateway, "Not connected",
-			"The server rejected the new key or the CLI could not save it. Check your terminal."})
+		res.finish(loginOutcome{status: http.StatusBadGateway, result: resultNotConnected, title: "Not connected",
+			body: "The server rejected the new key or the CLI could not save it. Check your terminal."})
 		return err
 	}
-	res.finish(loginOutcome{http.StatusOK, "You're connected",
-		"The Conductor CLI saved the key. You can close this tab and go back to your terminal."})
+	res.finish(loginOutcome{status: http.StatusOK, result: resultConnected, profile: profileName, title: "You're connected",
+		body: "The Conductor CLI saved the key. You can close this tab and go back to your terminal."})
 
 	app := res.AppName
 	if app == "" {
