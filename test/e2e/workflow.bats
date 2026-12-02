@@ -3,6 +3,8 @@
 # E2E tests for conductor-cli
 # Tests must be run in order as they depend on each other
 
+# bats file_tags=tier:pr
+
 WORKFLOW_NAME="cli_e2e_test_workflow"
 WORKFLOW_FILE="test/e2e/test-workflow.json"
 WORKFLOW_NAME_2="cli_e2e_test_workflow_2"
@@ -11,8 +13,8 @@ WORKFLOW_ID=""
 
 setup() {
     # Ensure the CLI binary exists
-    if [ ! -f "./orkes" ]; then
-        echo "ERROR: orkes binary not found. Please build it first."
+    if [ ! -f "./conductor" ]; then
+        echo "ERROR: conductor binary not found. Please build it first."
         exit 1
     fi
 }
@@ -23,13 +25,13 @@ get_workflow_id() {
 }
 
 @test "1. Create workflow definition" {
-    run bash -c "./orkes workflow create '$WORKFLOW_FILE' --force 2>/dev/null"
+    run bash -c "./conductor workflow create '$WORKFLOW_FILE' --force 2>/dev/null"
     echo "Output: $output"
     [ "$status" -eq 0 ]
 }
 
 @test "2. Get workflow definition" {
-    run bash -c "./orkes workflow get '$WORKFLOW_NAME' 2>/dev/null"
+    run bash -c "./conductor workflow get '$WORKFLOW_NAME' 2>/dev/null"
     echo "Output: $output"
     [ "$status" -eq 0 ]
     [[ "$output" == *"$WORKFLOW_NAME"* ]]
@@ -37,35 +39,47 @@ get_workflow_id() {
 }
 
 @test "3. Create workflow definition for sync test" {
-    run bash -c "./orkes workflow create '$WORKFLOW_FILE_2' --force 2>/dev/null"
+    run bash -c "./conductor workflow create '$WORKFLOW_FILE_2' --force 2>/dev/null"
     echo "Output: $output"
     [ "$status" -eq 0 ]
 }
 
 @test "4. Start workflow execution with --sync --version 1" {
-    run bash -c "./orkes workflow start --workflow '$WORKFLOW_NAME_2' --sync --version 1 2>/dev/null"
+    # Default --sync prints only run.Output (JSON); --full prints the complete WorkflowRun.
+    run bash -c "./conductor workflow start --workflow '$WORKFLOW_NAME_2' --sync --version 1 2>/dev/null"
     echo "Output: $output"
     [ "$status" -eq 0 ]
 
-    # Output should be JSON (workflow execution details), not just a UUID
-    [[ "$output" == *"\"status\""* ]]
-    [[ "$output" == *"\"workflowId\""* ]]
-    [[ "$output" == *"$WORKFLOW_NAME_2"* ]]
+    # Output should be the workflow's output JSON — not a UUID, not the full WorkflowRun envelope.
+    [[ "$output" == *"\"result\""* ]]
+    [[ "$output" == *"CLI TEST"* ]]
+    [[ "$output" != *"\"workflowId\""* ]]
 
     # Should NOT be just a single line UUID
     line_count=$(echo "$output" | wc -l | tr -d ' ')
     [ "$line_count" -gt 1 ]
 }
 
+@test "4b. Start workflow execution with --sync --full prints complete WorkflowRun" {
+    run bash -c "./conductor workflow start --workflow '$WORKFLOW_NAME_2' --sync --full --version 1 2>/dev/null"
+    echo "Output: $output"
+    [ "$status" -eq 0 ]
+
+    # --full returns the complete WorkflowRun JSON (status, workflowId, etc.)
+    [[ "$output" == *"\"status\""* ]]
+    [[ "$output" == *"\"workflowId\""* ]]
+    [[ "$output" == *"$WORKFLOW_NAME_2"* ]]
+}
+
 @test "5. Cleanup - delete workflow definition for sync test" {
-    run bash -c "./orkes workflow delete '$WORKFLOW_NAME_2' 1 -y 2>/dev/null"
+    run bash -c "./conductor workflow delete '$WORKFLOW_NAME_2' 1 -y 2>/dev/null"
     echo "Output: $output"
     [ "$status" -eq 0 ]
     [[ "$output" == *"deleted successfully"* ]]
 }
 
 @test "6. Start workflow execution" {
-    run bash -c "./orkes workflow start --workflow '$WORKFLOW_NAME' 2>/dev/null"
+    run bash -c "./conductor workflow start --workflow '$WORKFLOW_NAME' 2>/dev/null"
     echo "Output: $output"
     [ "$status" -eq 0 ]
 
@@ -81,7 +95,7 @@ get_workflow_id() {
     WORKFLOW_ID=$(cat /tmp/workflow_id.txt)
     [ -n "$WORKFLOW_ID" ]
 
-    run bash -c "./orkes workflow status '$WORKFLOW_ID' 2>/dev/null"
+    run bash -c "./conductor workflow status '$WORKFLOW_ID' 2>/dev/null"
     echo "Output: $output"
     [ "$status" -eq 0 ]
     [[ "$output" == "RUNNING" ]]
@@ -92,7 +106,7 @@ get_workflow_id() {
     WORKFLOW_ID=$(cat /tmp/workflow_id.txt)
     [ -n "$WORKFLOW_ID" ]
 
-    run bash -c "./orkes workflow terminate '$WORKFLOW_ID' 2>/dev/null"
+    run bash -c "./conductor workflow terminate '$WORKFLOW_ID' 2>/dev/null"
     echo "Output: $output"
     [ "$status" -eq 0 ]
     echo "Terminated workflow UUID: $WORKFLOW_ID"
@@ -106,7 +120,7 @@ get_workflow_id() {
     # Wait a moment for termination to process
     sleep 2
 
-    run bash -c "./orkes workflow status '$WORKFLOW_ID' 2>/dev/null"
+    run bash -c "./conductor workflow status '$WORKFLOW_ID' 2>/dev/null"
     echo "Output: $output"
     [ "$status" -eq 0 ]
     [[ "$output" == "TERMINATED" ]]
@@ -117,7 +131,7 @@ get_workflow_id() {
     WORKFLOW_ID=$(cat /tmp/workflow_id.txt)
     [ -n "$WORKFLOW_ID" ]
 
-    run bash -c "./orkes workflow delete-execution '$WORKFLOW_ID' -y 2>/dev/null"
+    run bash -c "./conductor workflow delete-execution '$WORKFLOW_ID' -y 2>/dev/null"
     echo "Output: $output"
     [ "$status" -eq 0 ]
     [[ "$output" == *"deleted successfully"* ]]
@@ -132,14 +146,14 @@ get_workflow_id() {
     # Wait a moment for deletion to process
     sleep 2
 
-    run bash -c "./orkes workflow status '$WORKFLOW_ID' 2>/dev/null"
+    run bash -c "./conductor workflow status '$WORKFLOW_ID' 2>/dev/null"
     echo "Output: $output"
     # Should fail since the execution was deleted
     [ "$status" -ne 0 ]
 }
 
 @test "12. Cleanup - delete workflow definition" {
-    run bash -c "./orkes workflow delete '$WORKFLOW_NAME' 1 -y 2>/dev/null"
+    run bash -c "./conductor workflow delete '$WORKFLOW_NAME' 1 -y 2>/dev/null"
     echo "Output: $output"
     [ "$status" -eq 0 ]
     [[ "$output" == *"deleted successfully"* ]]

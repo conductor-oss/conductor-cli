@@ -1,10 +1,12 @@
-# Generic Task Workers
+# STDIO Workers
 
-The CLI supports executing tasks using external worker programs written in any language. This allows you to implement task workers in Python, Node.js, shell scripts, or any executable.
+The CLI supports executing tasks using external worker programs written in any language. 
+
+This allows you to implement task workers in Python, Node.js, shell scripts, or any executable.
 
 ## How it Works
 
-The `worker exec` command continuously polls for tasks and executes them in parallel goroutines:
+The `worker stdio` command continuously polls for tasks and executes them in parallel goroutines:
 
 1. **Continuously polls** for tasks of the specified type
 2. **Passes** the full task JSON to your worker via **stdin**
@@ -16,7 +18,7 @@ The `worker exec` command continuously polls for tasks and executes them in para
 ## Usage
 
 ```bash
-orkes worker exec --type <task_type> <command> [args...]
+conductor worker stdio --type <task_type> <command> [args...]
 ```
 
 **Flags:**
@@ -26,6 +28,7 @@ orkes worker exec --type <task_type> <command> [args...]
 - `--poll-timeout`: Poll timeout in milliseconds (default: 100)
 - `--exec-timeout`: Worker execution timeout in seconds (0 = no timeout)
 - `--count`: Number of tasks to poll in each batch (default: 1)
+- `--verbose`: Print task and result JSON to stdout
 
 ## Worker Contract
 
@@ -93,16 +96,16 @@ Run the worker:
 
 ```bash
 # Start worker for 'greet_task'
-orkes worker exec --type greet_task python3 worker.py
+conductor worker stdio --type greet_task python3 worker.py
 
 # Poll multiple tasks per batch (poll 5 tasks at a time)
-orkes worker exec --type greet_task python3 worker.py --count 5
+conductor worker stdio --type greet_task python3 worker.py --count 5
 
 # With worker ID and domain
-orkes worker exec --type greet_task python3 worker.py --worker-id worker-1 --domain production
+conductor worker stdio --type greet_task python3 worker.py --worker-id worker-1 --domain production
 
 # With execution timeout (30 seconds per task)
-orkes worker exec --type greet_task python3 worker.py --exec-timeout 30
+conductor worker stdio --type greet_task python3 worker.py --exec-timeout 30
 ```
 
 ## Example: Shell Script Worker
@@ -143,7 +146,7 @@ The worker automatically runs in continuous mode:
 
 ```bash
 # Poll 10 tasks at a time and process them in parallel
-orkes worker exec --type greet_task python3 worker.py --count 10
+conductor worker stdio --type greet_task python3 worker.py --count 10
 ```
 
 ## Error Handling
@@ -257,9 +260,9 @@ func main() {
 7. **Use environment variables**: Access `TASK_ID`, `WORKFLOW_ID` etc. when needed
 8. **Exit with code 0**: Always exit with 0 and use status field for task outcome
 
-## Comparison with JavaScript Workers
+## Comparison with other worker types
 
-| Feature | Generic Workers (exec) | JavaScript Workers (js) |
+| Feature | Stdio Workers (stdio) | JavaScript Workers (js) |
 |---------|----------------------|------------------------|
 | Languages | Any (Python, Node, Go, etc.) | JavaScript only |
 | Dependencies | Full access to language ecosystem | Limited (Goja ES5.1+) |

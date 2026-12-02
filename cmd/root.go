@@ -1,3 +1,16 @@
+/*
+ * Copyright 2026 Conductor Authors.
+ * <p>
+ * Licensed under the Apache License, Version 2.0 (the "License"); you may not use this file except in compliance with
+ * the License. You may obtain a copy of the License at
+ * <p>
+ * http://www.apache.org/licenses/LICENSE-2.0
+ * <p>
+ * Unless required by applicable law or agreed to in writing, software distributed under the License is distributed on
+ * an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the License for the
+ * specific language governing permissions and limitations under the License.
+ */
+
 package cmd
 
 import (
@@ -6,15 +19,16 @@ import (
 	"io"
 	stdlog "log"
 	"os"
-	"path/filepath"
 	"strings"
 
 	"github.com/charmbracelet/fang"
+	"github.com/conductor-oss/conductor-cli/internal"
+	"github.com/conductor-oss/conductor-cli/internal/cliconfig"
+	"github.com/conductor-oss/conductor-cli/internal/transport"
+	"github.com/conductor-oss/conductor-cli/internal/updater"
 	"github.com/conductor-sdk/conductor-go/sdk/client"
 	sdklog "github.com/conductor-sdk/conductor-go/sdk/log"
 	"github.com/conductor-sdk/conductor-go/sdk/settings"
-	"github.com/orkes-io/conductor-cli/internal"
-	"github.com/orkes-io/conductor-cli/internal/updater"
 	log "github.com/sirupsen/logrus"
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
@@ -28,7 +42,7 @@ var (
 	Date    = "unknown"
 )
 
-var NAME = "orkes"
+var NAME = "conductor"
 
 var (
 	cfgFile    string
@@ -61,9 +75,31 @@ func isEnterpriseServer() bool {
 	return strings.ToUpper(serverType) == "ENTERPRISE"
 }
 
+// localOnlyCommands are the top-level commands that run entirely on the local
+// machine and therefore need no API client (and no server configuration).
+var localOnlyCommands = map[string]bool{
+	"config": true,
+	"server": true,
+	"update": true,
+}
+
+// isLocalOnlyCommand reports whether cmd belongs to a local-only command tree.
+// Matching is anchored to the top-level command so that same-named subcommands
+// elsewhere (e.g. "schedule update") still get an API client.
+func isLocalOnlyCommand(cmd *cobra.Command) bool {
+	topLevel := cmd
+	for topLevel.Parent() != nil && topLevel.Parent().Parent() != nil {
+		topLevel = topLevel.Parent()
+	}
+	if topLevel.Parent() == nil {
+		return false // cmd is the root command itself
+	}
+	return localOnlyCommands[topLevel.Name()]
+}
+
 var rootCmd = &cobra.Command{
 	Use:     NAME,
-	Short:   "orkes",
+	Short:   "conductor",
 	Long:    "CLI for Conductor",
 	Version: fmt.Sprintf("%s (commit: %s, built: %s)", Version, Commit, Date),
 	PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
@@ -82,8 +118,13 @@ var rootCmd = &cobra.Command{
 			// Show notification if update is available
 			if shouldNotify, latestVersion := updater.ShouldNotifyUpdate(Version); shouldNotify {
 				fmt.Fprintf(os.Stderr, "\n⚠ A new version is available: %s (current: %s)\n", latestVersion, Version)
-				fmt.Fprintf(os.Stderr, "Run 'orkes update' to download it or update with your package manager.\n\n")
+				fmt.Fprintf(os.Stderr, "Run 'conductor update' to download it or update with your package manager.\n\n")
 			}
+		}
+
+		// Skip API client setup for local-only commands
+		if isLocalOnlyCommand(cmd) {
+			return nil
 		}
 
 		// Get configuration values from Viper (which handles flags, env vars, and config file)
@@ -95,12 +136,16 @@ var rootCmd = &cobra.Command{
 
 		// Set default server type if not provided
 		if serverType == "" {
-			serverType = "Enterprise"
+			serverType = "OSS"
 		}
 
-		// Set default URL if not provided
+		// Auto-detect server if not configured
 		if url == "" {
-			url = "http://localhost:8080/api"
+			detectedURL, err := detectOrPromptServer()
+			if err != nil {
+				return err
+			}
+			url = detectedURL
 		}
 
 		// Ensure URL has /api suffix for SDK
@@ -109,22 +154,70 @@ var rootCmd = &cobra.Command{
 			url = url + "/api"
 		}
 
-		log.Debug("Using Server ", url)
-		apiClient := client.NewAPIClient(settings.NewAuthenticationSettings(key, secret), settings.NewHttpSettings(url))
+		httpSettings := settings.NewHttpSettings(url)
 
+		var apiClient *client.APIClient
+		var agentTokens transport.TokenProvider
+
+		// Priority: auth-token > auth-key/secret
 		if token != "" {
+			if err := validateUserToken(token); err != nil {
+				return err
+			}
+
 			tokenManager := ConfigTokenManager{
 				Token: token,
 			}
 			apiClient = client.NewAPIClientWithTokenManager(
 				nil,
-				settings.NewHttpSettings(url),
+				httpSettings,
 				nil,
 				tokenManager,
+			)
+			agentTokens = newTokenProvider(tokenManager, httpSettings)
+		} else if key != "" && secret != "" {
+			cachedToken := viper.GetString("cached-token")
+			cachedExpiry := viper.GetInt64("cached-token-expiry")
+
+			// initConfig already resolved the profile and the active source.
+			configPath, err := tokenCachePath(activeProfile, envIsActiveSource)
+			if err != nil {
+				return fmt.Errorf("failed to get config path: %w", err)
+			}
+
+			tokenManager := NewCachedTokenManager(
+				key,
+				secret,
+				cachedToken,
+				cachedExpiry,
+				configPath,
+				httpSettings,
+			)
+
+			apiClient = client.NewAPIClientWithTokenManager(
+				nil,
+				httpSettings,
+				nil,
+				tokenManager,
+			)
+			agentTokens = newTokenProvider(tokenManager, httpSettings)
+		} else {
+			// No authentication configured, create client without credentials
+			apiClient = client.NewAPIClient(
+				settings.NewAuthenticationSettings("", ""),
+				httpSettings,
 			)
 		}
 
 		internal.SetAPIClient(apiClient)
+
+		// Share the same server URL and auth with the agent transport, whose
+		// endpoints are not part of the conductor-go SDK. agentTokens is nil when no
+		// credentials are configured (anonymous access).
+		internal.SetTransport(transport.Config{
+			BaseURL: url,
+			Tokens:  agentTokens,
+		})
 
 		return nil
 	},
@@ -136,67 +229,126 @@ func Execute(ctx context.Context) {
 	}
 }
 
+// activeProfile is the profile initConfig settled on: --profile, else
+// CONDUCTOR_PROFILE, else "" for the default config.
+var activeProfile string
+
+// loadedConfigFile is the file initConfig read, or "" when none was.
+var loadedConfigFile string
+
+// effectiveProfile prefers the --profile flag over CONDUCTOR_PROFILE.
+func effectiveProfile() string {
+	if profile != "" {
+		return profile
+	}
+	return os.Getenv("CONDUCTOR_PROFILE")
+}
+
+// isSavingConfig reports whether this is `config save`, which may name a profile
+// whose file does not exist yet.
+func isSavingConfig() bool {
+	for i, arg := range os.Args {
+		if arg == "config" && i+1 < len(os.Args) && os.Args[i+1] == "save" {
+			return true
+		}
+	}
+	return false
+}
+
+// envIsActiveSource is true when the environment supplied the config, meaning no
+// file was read.
+var envIsActiveSource bool
+
 func initConfig() {
+	activeProfile = effectiveProfile()
+
+	// Naming a file (--config or --profile) beats the ambient environment.
+	namedFile := cfgFile != "" || !cliconfig.IsDefault(activeProfile)
+
+	// Below flags, exactly one source supplies config: a named file, else the
+	// environment if any variable is set, else config.yaml. They never merge — a
+	// blended value leaves no answer to "where did this come from".
+	envIsActiveSource = !namedFile && cliconfig.EnvActive()
+
 	if cfgFile != "" {
 		viper.SetConfigFile(cfgFile)
 	} else {
-		home, err := os.UserHomeDir()
+		configDir, err := cliconfig.Dir()
 		cobra.CheckErr(err)
 
 		// Use config directory structure: ~/.conductor-cli/config.yaml or config-<profile>.yaml
-		configDir := filepath.Join(home, ".conductor-cli")
 		viper.AddConfigPath(configDir)
 		viper.SetConfigType("yaml")
 
-		// Determine which profile to use: --profile flag takes precedence over ORKES_PROFILE env var
-		activeProfile := profile
-		if activeProfile == "" {
-			activeProfile = os.Getenv("ORKES_PROFILE")
+		// A named profile must already exist; the default config is optional.
+		if !cliconfig.IsDefault(activeProfile) && !isSavingConfig() {
+			configPath := cliconfig.Resolve(configDir, activeProfile)
+			if _, err := os.Stat(configPath); os.IsNotExist(err) {
+				fmt.Fprintf(os.Stderr, "Error: Profile '%s' doesn't exist (expected file: %s)\n", activeProfile, configPath)
+				os.Exit(1)
+			}
 		}
 
-		// Use profile-specific config if profile is set
-		if activeProfile != "" {
-			configName := fmt.Sprintf("config-%s", activeProfile)
-			configPath := filepath.Join(configDir, configName+".yaml")
+		// Name the file explicitly, including "config" for the default. Leaning
+		// on viper's identical built-in default is how the default config kept
+		// loading after config save lost the ability to write it (#98).
+		viper.SetConfigName(cliconfig.FileName(activeProfile))
+	}
 
-			// Check if profile config exists (skip check if we're saving a new config)
-			isSavingConfig := false
-			for i, arg := range os.Args {
-				if arg == "config" && i+1 < len(os.Args) && os.Args[i+1] == "save" {
-					isSavingConfig = true
-					break
-				}
-			}
+	if envIsActiveSource {
+		viper.SetEnvPrefix("CONDUCTOR")
+		viper.AutomaticEnv()
 
-			if !isSavingConfig {
-				if _, err := os.Stat(configPath); os.IsNotExist(err) {
-					fmt.Fprintf(os.Stderr, "Error: Profile '%s' doesn't exist (expected file: %s)\n", activeProfile, configPath)
-					os.Exit(1)
-				}
-			}
-
-			viper.SetConfigName(configName)
-		} else {
-			viper.SetConfigName("config")
+		viper.BindEnv("server", "CONDUCTOR_SERVER_URL")
+		viper.BindEnv("auth-key", "CONDUCTOR_AUTH_KEY")
+		viper.BindEnv("auth-secret", "CONDUCTOR_AUTH_SECRET")
+		viper.BindEnv("auth-token", "CONDUCTOR_AUTH_TOKEN")
+		viper.BindEnv("server-type", "CONDUCTOR_SERVER_TYPE")
+	} else {
+		// A missing file is not an error; only a file that was read is a source.
+		if err := viper.ReadInConfig(); err == nil {
+			loadedConfigFile = viper.ConfigFileUsed()
 		}
 	}
 
-	// Environment variable mapping
-	viper.SetEnvPrefix("CONDUCTOR")
-	viper.AutomaticEnv()
-
-	// Map environment variables to config keys
-	viper.BindEnv("server", "CONDUCTOR_SERVER_URL")
-	viper.BindEnv("auth-key", "CONDUCTOR_AUTH_KEY")
-	viper.BindEnv("auth-secret", "CONDUCTOR_AUTH_SECRET")
-	viper.BindEnv("auth-token", "CONDUCTOR_AUTH_TOKEN")
-	viper.BindEnv("server-type", "CONDUCTOR_SERVER_TYPE")
-
-	if err := viper.ReadInConfig(); err == nil {
-		if viper.GetBool("verbose") {
-			fmt.Fprintf(os.Stdout, "Using config file: %s\n", viper.ConfigFileUsed())
-		}
+	if viper.GetBool("verbose") {
+		reportConfigSources()
 	}
+}
+
+// reportConfigSources prints where each setting came from.
+func reportConfigSources() {
+	res := cliconfig.NewResolution(activeProfile, loadedConfigFile, envIsActiveSource, rootFlagChanged)
+
+	switch {
+	case res.EnvBound:
+		fmt.Fprintf(os.Stdout, "Using environment variables\n")
+	case res.File != "":
+		fmt.Fprintf(os.Stdout, "Using config file: %s\n", res.File)
+	}
+	for _, key := range cliconfig.Keys {
+		src := res.SourceOf(key)
+		if src.Kind == cliconfig.SourceDefault {
+			continue
+		}
+		// The full path is already on the line above.
+		fmt.Fprintf(os.Stdout, "Using %s: %s (%s)\n", key, cliconfig.Mask(key, viper.GetString(key)), src.ShortString())
+	}
+}
+
+// rootFlagChanged reports whether the user passed the flag for key.
+func rootFlagChanged(key string) bool {
+	f := rootCmd.PersistentFlags().Lookup(key)
+	return f != nil && f.Changed
+}
+
+// activeResolution describes what this invocation resolved, including the flags
+// cmd saw.
+func activeResolution(cmd *cobra.Command) cliconfig.Resolution {
+	return cliconfig.NewResolution(activeProfile, loadedConfigFile, envIsActiveSource, func(key string) bool {
+		f := cmd.Flags().Lookup(key)
+		return f != nil && f.Changed
+	})
 }
 
 func init() {
@@ -240,7 +392,7 @@ func init() {
 	})
 
 	// Configuration file flag
-	rootCmd.PersistentFlags().StringVar(&cfgFile, "config", "", "config file (default is $HOME/.conductor-cli/config.yaml)")
+	rootCmd.PersistentFlags().StringVar(&cfgFile, "config", "", "config file path (overrides profile-based config loading)")
 
 	// Server and authentication flags
 	rootCmd.PersistentFlags().String("server", "", "Conductor server URL (can also be set via CONDUCTOR_SERVER_URL)")
@@ -250,7 +402,7 @@ func init() {
 	rootCmd.PersistentFlags().String("server-type", "OSS", "Server type: OSS or Enterprise (can also be set via CONDUCTOR_SERVER_TYPE)")
 
 	// Profile and config management flags
-	rootCmd.PersistentFlags().StringVar(&profile, "profile", "", "use a specific profile (loads config-<profile>.yaml, can also be set via ORKES_PROFILE)")
+	rootCmd.PersistentFlags().StringVar(&profile, "profile", "", "use a specific profile (loads config-<profile>.yaml, can also be set via CONDUCTOR_PROFILE)")
 
 	// Other flags
 	rootCmd.PersistentFlags().BoolVarP(&verbose, "verbose", "v", false, "print verbose logs")

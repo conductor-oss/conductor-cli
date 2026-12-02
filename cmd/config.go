@@ -1,18 +1,40 @@
+/*
+ * Copyright 2026 Conductor Authors.
+ * <p>
+ * Licensed under the Apache License, Version 2.0 (the "License"); you may not use this file except in compliance with
+ * the License. You may obtain a copy of the License at
+ * <p>
+ * http://www.apache.org/licenses/LICENSE-2.0
+ * <p>
+ * Unless required by applicable law or agreed to in writing, software distributed under the License is distributed on
+ * an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the License for the
+ * specific language governing permissions and limitations under the License.
+ */
+
 package cmd
 
 import (
 	"bufio"
 	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"golang.org/x/term"
 	"io"
 	"os"
-	"path/filepath"
 	"strings"
+	"text/tabwriter"
 
+	"github.com/conductor-oss/conductor-cli/internal/cliconfig"
 	"github.com/spf13/cobra"
+	"github.com/spf13/viper"
 	"gopkg.in/yaml.v3"
+)
+
+// Flags for `config show`.
+var (
+	configShowJSON    bool
+	configShowSecrets bool
 )
 
 var configCmd = &cobra.Command{
@@ -24,33 +46,41 @@ var configCmd = &cobra.Command{
 var configSaveCmd = &cobra.Command{
 	Use:   "save",
 	Short: "Save configuration to file (interactive)",
-	Long: `Interactively configure and save server and authentication settings to a configuration file.
+	Long: `Interactively configure and save server and authentication settings.
 
-The configuration will be saved to ~/.conductor-cli/config.yaml by default,
-or to a profile-specific file if --profile is specified.
+Named profiles are saved to ~/.conductor-cli/config-<profile>.yaml. The default
+configuration is saved to ~/.conductor-cli/config.yaml — leave the profile name
+empty at the prompt, or pass --profile default.
 
 If a configuration already exists, you can press Enter to keep existing values.
 
 Examples:
-  # Interactively save to default config file
-  orkes config save
+  # Save the default configuration (press Enter at the profile prompt)
+  conductor config save
 
-  # Interactively save to a named profile
-  orkes config save --profile production
+  # Same thing, without the prompt
+  conductor config save --profile default
+
+  # Save to a named profile
+  conductor config save --profile production
 `,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		profileName := profile
 
-		if err := interactiveSaveConfig(profileName); err != nil {
+		// An empty answer means the default config rather than an error (#98).
+		if profileName == "" && !cmd.Flags().Changed("profile") {
+			reader := bufio.NewReader(os.Stdin)
+			fmt.Fprintf(os.Stdout, "Profile name (empty for default): ")
+			input, _ := reader.ReadString('\n')
+			profileName = strings.TrimSpace(input)
+		}
+
+		configPath, err := interactiveSaveConfig(profileName)
+		if err != nil {
 			return fmt.Errorf("failed to save config: %w", err)
 		}
 
-		configFileName := "config.yaml"
-		if profileName != "" {
-			configFileName = fmt.Sprintf("config-%s.yaml", profileName)
-		}
-
-		fmt.Fprintf(os.Stdout, "✓ Configuration saved to ~/.conductor-cli/%s\n", configFileName)
+		fmt.Fprintf(os.Stdout, "✓ Configuration saved to %s\n", configPath)
 		return nil
 	},
 	SilenceUsage: true,
@@ -61,25 +91,26 @@ var configListCmd = &cobra.Command{
 	Short: "List all configuration profiles",
 	Long: `List all configuration profiles in ~/.conductor-cli directory.
 
-Shows the default config.yaml and all named profiles (config-<profile>.yaml).
+Shows the default configuration (config.yaml) as "default", plus every named
+profile (config-<profile>.yaml).
 
 Examples:
   # List all config profiles
-  orkes config list
+  conductor config list
 `,
 	RunE: func(cmd *cobra.Command, args []string) error {
-		home, err := os.UserHomeDir()
+		configDir, err := cliconfig.Dir()
 		if err != nil {
 			return err
 		}
-
-		configDir := filepath.Join(home, ".conductor-cli")
 
 		// Check if config directory exists
 		if _, err := os.Stat(configDir); os.IsNotExist(err) {
 			fmt.Println("No configuration files found")
 			return nil
 		}
+
+		warnStrayDefaultFile(configDir)
 
 		// Read all files in config directory
 		files, err := os.ReadDir(configDir)
@@ -106,6 +137,11 @@ Examples:
 			if strings.HasPrefix(name, "config-") && strings.HasSuffix(name, ".yaml") {
 				profileName := strings.TrimPrefix(name, "config-")
 				profileName = strings.TrimSuffix(profileName, ".yaml")
+				// Unreachable: "default" refers to config.yaml. Listing it would
+				// print "default" twice. warnStrayDefaultFile explains it.
+				if cliconfig.IsDefault(profileName) {
+					continue
+				}
 				fmt.Println(profileName)
 				hasConfigs = true
 			}
@@ -123,31 +159,25 @@ Examples:
 var configDeleteCmd = &cobra.Command{
 	Use:   "delete [profile]",
 	Short: "Delete a configuration file",
-	Long: `Delete a configuration file.
+	Long: `Delete a configuration profile.
 
-If no profile is specified, the default config.yaml will be deleted.
 Profile can be specified either as a positional argument or via --profile flag.
 
 Examples:
-  # Delete default config file (requires confirmation)
-  orkes config delete
-
   # Delete a named profile using positional argument
-  orkes config delete production
+  conductor config delete production
 
   # Delete a named profile using --profile flag
-  orkes config delete --profile production
+  conductor config delete --profile production
 
   # Delete without confirmation
-  orkes config delete production -y
+  conductor config delete production -y
 `,
 	RunE: func(cmd *cobra.Command, args []string) error {
-		home, err := os.UserHomeDir()
+		configDir, err := cliconfig.Dir()
 		if err != nil {
 			return err
 		}
-
-		configDir := filepath.Join(home, ".conductor-cli")
 
 		// Get profile name from either positional arg or --profile flag
 		var profileName string
@@ -157,12 +187,13 @@ Examples:
 			profileName = profile
 		}
 
-		configFileName := "config.yaml"
-		if profileName != "" {
-			configFileName = fmt.Sprintf("config-%s.yaml", profileName)
+		// Deleting always names its target; an empty name is too easy to hit by
+		// accident.
+		if profileName == "" {
+			return fmt.Errorf("profile name is required (use positional argument or --profile flag, or 'default' for the default config)")
 		}
 
-		configPath := filepath.Join(configDir, configFileName)
+		configPath := cliconfig.Resolve(configDir, profileName)
 
 		// Check if config file exists
 		if _, err := os.Stat(configPath); os.IsNotExist(err) {
@@ -195,26 +226,20 @@ Examples:
 	SilenceUsage: true,
 }
 
-func interactiveSaveConfig(profileName string) error {
-	home, err := os.UserHomeDir()
+// interactiveSaveConfig prompts for settings and writes profileName's config
+// file, returning the path. An empty name and "default" both write config.yaml.
+func interactiveSaveConfig(profileName string) (string, error) {
+	configDir, err := cliconfig.Dir()
 	if err != nil {
-		return err
+		return "", err
 	}
-
-	configDir := filepath.Join(home, ".conductor-cli")
 
 	// Create config directory if it doesn't exist
 	if err := os.MkdirAll(configDir, 0755); err != nil {
-		return err
+		return "", err
 	}
 
-	// Determine config file name
-	configFileName := "config.yaml"
-	if profileName != "" {
-		configFileName = fmt.Sprintf("config-%s.yaml", profileName)
-	}
-
-	configPath := filepath.Join(configDir, configFileName)
+	configPath := cliconfig.Resolve(configDir, profileName)
 
 	// Load existing config if it exists
 	existingConfig := make(map[string]string)
@@ -247,7 +272,7 @@ func interactiveSaveConfig(profileName string) error {
 	// Prompt for server type
 	serverTypeDefault := existingConfig["server-type"]
 	if serverTypeDefault == "" {
-		serverTypeDefault = "Enterprise"
+		serverTypeDefault = "OSS"
 	}
 	fmt.Fprintf(os.Stdout, "Server type (OSS/Enterprise) [%s]: ", serverTypeDefault)
 	serverTypeInput, _ := reader.ReadString('\n')
@@ -257,68 +282,73 @@ func interactiveSaveConfig(profileName string) error {
 		serverType = serverTypeInput
 	}
 
-	// Prompt for auth method
-	fmt.Fprintf(os.Stdout, "\nAuthentication method:\n")
-	fmt.Fprintf(os.Stdout, "  1. API Key + Secret\n")
-	fmt.Fprintf(os.Stdout, "  2. Auth Token\n")
-
-	// Determine default auth method based on existing config
-	defaultAuthMethod := "1"
-	if existingConfig["auth-token"] != "" {
-		defaultAuthMethod = "2"
-	}
-
-	fmt.Fprintf(os.Stdout, "Choose [%s]: ", defaultAuthMethod)
-	authMethodInput, _ := reader.ReadString('\n')
-	authMethodInput = strings.TrimSpace(authMethodInput)
-	authMethod := defaultAuthMethod
-	if authMethodInput != "" {
-		authMethod = authMethodInput
-	}
-
 	var authKey, authSecret, authToken string
 
-	if authMethod == "1" {
-		// API Key + Secret
-		authKeyDefault := existingConfig["auth-key"]
-		if authKeyDefault != "" {
-			authKeyDefault = "****" // Mask existing key
-		}
-		fmt.Fprintf(os.Stdout, "API Key [%s]: ", authKeyDefault)
-		authKeyInput, _ := reader.ReadString('\n')
-		authKeyInput = strings.TrimSpace(authKeyInput)
-		if authKeyInput != "" {
-			authKey = authKeyInput
-		} else if existingConfig["auth-key"] != "" {
-			authKey = existingConfig["auth-key"]
+	// Only prompt for authentication when using Enterprise server
+	if strings.EqualFold(serverType, "OSS") {
+		fmt.Fprintf(os.Stdout, "\nNo authentication required for OSS Conductor.\n")
+	} else {
+		// Prompt for auth method
+		fmt.Fprintf(os.Stdout, "\nAuthentication method:\n")
+		fmt.Fprintf(os.Stdout, "  1. API Key + Secret\n")
+		fmt.Fprintf(os.Stdout, "  2. Auth Token\n")
+
+		// Determine default auth method based on existing config
+		defaultAuthMethod := "1"
+		if existingConfig["auth-token"] != "" {
+			defaultAuthMethod = "2"
 		}
 
-		authSecretDefault := existingConfig["auth-secret"]
-		if authSecretDefault != "" {
-			authSecretDefault = "****" // Mask existing secret
+		fmt.Fprintf(os.Stdout, "Choose [%s]: ", defaultAuthMethod)
+		authMethodInput, _ := reader.ReadString('\n')
+		authMethodInput = strings.TrimSpace(authMethodInput)
+		authMethod := defaultAuthMethod
+		if authMethodInput != "" {
+			authMethod = authMethodInput
 		}
-		fmt.Fprintf(os.Stdout, "API Secret [%s]: ", authSecretDefault)
-		authSecretInput, _ := reader.ReadString('\n')
-		authSecretInput = strings.TrimSpace(authSecretInput)
-		if authSecretInput != "" {
-			authSecret = authSecretInput
-		} else if existingConfig["auth-secret"] != "" {
-			authSecret = existingConfig["auth-secret"]
-		}
-	} else {
-		// Auth Token
-		authTokenDefault := existingConfig["auth-token"]
-		if authTokenDefault != "" {
-			authTokenDefault = "****" // Mask existing token
-		}
-		fmt.Fprintf(os.Stdout, "Auth Token [%s]: ", authTokenDefault)
-		authTokenInput, _ := ReadLineRaw(8192)
-		fmt.Println()
-		authTokenInput = strings.TrimSpace(authTokenInput)
-		if authTokenInput != "" {
-			authToken = authTokenInput
-		} else if existingConfig["auth-token"] != "" {
-			authToken = existingConfig["auth-token"]
+
+		if authMethod == "1" {
+			// API Key + Secret
+			authKeyDefault := existingConfig["auth-key"]
+			if authKeyDefault != "" {
+				authKeyDefault = "****" // Mask existing key
+			}
+			fmt.Fprintf(os.Stdout, "API Key [%s]: ", authKeyDefault)
+			authKeyInput, _ := reader.ReadString('\n')
+			authKeyInput = strings.TrimSpace(authKeyInput)
+			if authKeyInput != "" {
+				authKey = authKeyInput
+			} else if existingConfig["auth-key"] != "" {
+				authKey = existingConfig["auth-key"]
+			}
+
+			authSecretDefault := existingConfig["auth-secret"]
+			if authSecretDefault != "" {
+				authSecretDefault = "****" // Mask existing secret
+			}
+			fmt.Fprintf(os.Stdout, "API Secret [%s]: ", authSecretDefault)
+			authSecretInput, _ := reader.ReadString('\n')
+			authSecretInput = strings.TrimSpace(authSecretInput)
+			if authSecretInput != "" {
+				authSecret = authSecretInput
+			} else if existingConfig["auth-secret"] != "" {
+				authSecret = existingConfig["auth-secret"]
+			}
+		} else {
+			// Auth Token
+			authTokenDefault := existingConfig["auth-token"]
+			if authTokenDefault != "" {
+				authTokenDefault = "****" // Mask existing token
+			}
+			fmt.Fprintf(os.Stdout, "Auth Token [%s]: ", authTokenDefault)
+			authTokenInput, _ := ReadLineRaw(8192)
+			fmt.Println()
+			authTokenInput = strings.TrimSpace(authTokenInput)
+			if authTokenInput != "" {
+				authToken = authTokenInput
+			} else if existingConfig["auth-token"] != "" {
+				authToken = existingConfig["auth-token"]
+			}
 		}
 	}
 
@@ -337,12 +367,23 @@ func interactiveSaveConfig(profileName string) error {
 		configData["auth-token"] = authToken
 	}
 
-	data, err := yaml.Marshal(configData)
-	if err != nil {
-		return err
+	// Preserve cached token fields if they exist in the current config
+	if cachedToken, ok := existingConfig["cached-token"]; ok && cachedToken != "" {
+		configData["cached-token"] = cachedToken
+	}
+	if cachedExpiry, ok := existingConfig["cached-token-expiry"]; ok {
+		configData["cached-token-expiry"] = cachedExpiry
 	}
 
-	return os.WriteFile(configPath, data, 0600) // 0600 for security (credentials)
+	data, err := yaml.Marshal(configData)
+	if err != nil {
+		return "", err
+	}
+
+	if err := os.WriteFile(configPath, data, 0600); err != nil {
+		return "", err
+	}
+	return configPath, nil
 }
 
 var ErrTooLong = errors.New("input exceeds limit")
@@ -392,9 +433,109 @@ func ReadLineRaw(limit int) (string, error) {
 	}
 }
 
+// warnStrayDefaultFile reports a config-default.yaml, which no longer loads.
+// Ignoring one silently leaves the user believing its settings are active.
+func warnStrayDefaultFile(configDir string) {
+	if stray := cliconfig.StrayDefaultFile(configDir); stray != "" {
+		fmt.Fprintf(os.Stderr,
+			"Warning: %s is not used; \"default\" refers to config.yaml. Rename or delete it to silence this warning.\n",
+			stray)
+	}
+}
+
+var configShowCmd = &cobra.Command{
+	Use:   "show",
+	Short: "Show the effective configuration and where each value came from",
+	Long: `Show the configuration the CLI actually resolved, with the origin of each value.
+
+Command-line flags override individual settings. Everything else comes from a
+single source, never a mix of two:
+
+  --config <path> or --profile <name>   that file; environment ignored
+  any CONDUCTOR_* variable set          the environment; the config file is not read
+  otherwise                             ~/.conductor-cli/config.yaml
+
+Secrets are masked unless --show-secrets is passed.
+
+Examples:
+  # Show the effective configuration
+  conductor config show
+
+  # Show what a named profile resolves to
+  conductor --profile production config show
+
+  # Machine-readable output
+  conductor config show --json
+`,
+	RunE: func(cmd *cobra.Command, args []string) error {
+		if configDir, err := cliconfig.Dir(); err == nil {
+			warnStrayDefaultFile(configDir)
+		}
+
+		res := activeResolution(cmd)
+
+		type entry struct {
+			Key    string `json:"key"`
+			Value  string `json:"value"`
+			Source string `json:"source"`
+		}
+		entries := make([]entry, 0, len(cliconfig.Keys))
+		for _, key := range cliconfig.Keys {
+			value := viper.GetString(key)
+			if !configShowSecrets {
+				value = cliconfig.Mask(key, value)
+			}
+			entries = append(entries, entry{Key: key, Value: value, Source: res.SourceOf(key).ShortString()})
+		}
+
+		if configShowJSON {
+			payload := struct {
+				Profile string  `json:"profile"`
+				File    string  `json:"file"`
+				Values  []entry `json:"values"`
+			}{Profile: res.Profile, File: res.File, Values: entries}
+			out, err := json.MarshalIndent(payload, "", "  ")
+			if err != nil {
+				return err
+			}
+			fmt.Println(string(out))
+			return nil
+		}
+
+		// Only the active source is named. Printing a profile alongside
+		// "environment variables" contradicts itself, because the profile
+		// selects a file the CLI did not read.
+		switch {
+		case res.EnvBound:
+			fmt.Printf("Source: environment variables\n")
+		case res.File != "":
+			fmt.Printf("Source: %s\n", res.File)
+		default:
+			fmt.Printf("Source: built-in defaults\n")
+		}
+		fmt.Println()
+
+		w := tabwriter.NewWriter(os.Stdout, 0, 0, 3, ' ', 0)
+		fmt.Fprintln(w, "KEY\tVALUE\tSOURCE")
+		for _, e := range entries {
+			value := e.Value
+			if value == "" {
+				value = "-"
+			}
+			fmt.Fprintf(w, "%s\t%s\t%s\n", e.Key, value, e.Source)
+		}
+		return w.Flush()
+	},
+	SilenceUsage: true,
+}
+
 func init() {
 	rootCmd.AddCommand(configCmd)
 	configCmd.AddCommand(configSaveCmd)
 	configCmd.AddCommand(configListCmd)
 	configCmd.AddCommand(configDeleteCmd)
+	configCmd.AddCommand(configShowCmd)
+
+	configShowCmd.Flags().BoolVar(&configShowJSON, "json", false, "Output as JSON")
+	configShowCmd.Flags().BoolVar(&configShowSecrets, "show-secrets", false, "Display secret values instead of masking them")
 }

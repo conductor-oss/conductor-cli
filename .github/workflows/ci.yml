@@ -5,6 +5,7 @@ on:
     branches: [ main, develop ]
   pull_request:
     branches: [ main, develop ]
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -28,10 +29,10 @@ jobs:
         VERSION="${GITHUB_REF_NAME:-dev}"
         COMMIT="${GITHUB_SHA:-none}"
         DATE=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-        go build -x -v -ldflags "-X github.com/orkes-io/conductor-cli/cmd.Version=${VERSION} -X github.com/orkes-io/conductor-cli/cmd.Commit=${COMMIT} -X github.com/orkes-io/conductor-cli/cmd.Date=${DATE}" ./...
+        go build -x -v -ldflags "-X github.com/conductor-oss/conductor-cli/cmd.Version=${VERSION} -X github.com/conductor-oss/conductor-cli/cmd.Commit=${COMMIT} -X github.com/conductor-oss/conductor-cli/cmd.Date=${DATE}" ./...
     
     - name: Run tests
-      run: go test -v -race -coverprofile=coverage.out -covermode=atomic -json ./... > test-results.json
+      run: go test -v -race -json ./... > test-results.json
     
     - name: Convert test results to JUnit format
       if: always()
@@ -46,10 +47,3 @@ jobs:
         name: Go Tests
         path: test-results.xml
         reporter: java-junit
-    
-    - name: Upload coverage reports to Codecov
-      uses: codecov/codecov-action@v3
-      with:
-        file: coverage.out
-        flags: unittests
-        name: codecov-umbrella

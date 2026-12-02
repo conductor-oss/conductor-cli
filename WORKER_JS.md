@@ -2,7 +2,7 @@
 
 ⚠️ **EXPERIMENTAL FEATURE** - This feature is experimental and may change in future releases.
 
-The `orkes worker js` command allows you to run JavaScript workers that poll for tasks and execute custom JavaScript code to process them.
+The `conductor worker js` command allows you to run JavaScript workers that poll for tasks and execute custom JavaScript code to process them.
 
 ## Overview
 
@@ -15,7 +15,7 @@ The JavaScript worker:
 ## Usage
 
 ```bash
-orkes worker js --type <task_type> <js_file>
+conductor worker js --type <task_type> <js_file>
 ```
 
 ### Required Arguments
@@ -28,12 +28,16 @@ orkes worker js --type <task_type> <js_file>
 - `--count` - Number of tasks to poll in each batch (default: 1)
 - `--worker-id` - Worker ID for identification
 - `--domain` - Domain for task polling
-- `--timeout` - Timeout in milliseconds (default: 100)
+- `--poll-timeout` - Poll timeout in milliseconds (default: 100)
+- `--timeout` - Deprecated alias for `--poll-timeout`
+
+There is no execution timeout for JavaScript workers: scripts run in-process and the
+interpreter has no interrupt wired, so a script that loops forever blocks its worker.
 
 ### Example
 
 ```bash
-orkes worker js --type process_order --worker-id worker1 --count 5 worker.js
+conductor worker js --type process_order --worker-id worker1 --count 5 worker.js
 ```
 
 ## JavaScript Worker Script
@@ -342,7 +346,7 @@ The worker processes multiple tasks in parallel using goroutines. Each task is e
 
 ```bash
 # Poll 10 tasks at a time and process them in parallel
-orkes worker js --type my_task --count 10 worker.js
+conductor worker js --type my_task --count 10 worker.js
 ```
 
 ## Continuous Polling
@@ -359,7 +363,7 @@ The worker logs important events at the Go level:
 
 Use `--verbose` flag for debug logging:
 ```bash
-orkes --verbose worker js --type my_task worker.js
+conductor --verbose worker js --type my_task worker.js
 ```
 
 **Note:** JavaScript scripts cannot use `console.log()` - logging is handled by the Go worker process.
@@ -874,3 +878,5 @@ if (parsed.error) {
 | Custom Go functions | Modify `injectUtilities()` and rebuild |
 
 The JavaScript worker is designed for lightweight task processing with HTTP integration. For heavy processing or complex dependencies, consider calling external services that have full library support.
+
+See also [Stdio Workers](WORKER_STDIO.md).
