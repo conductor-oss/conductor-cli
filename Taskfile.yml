@@ -34,19 +34,40 @@ tasks:
     cmds: [golangci-lint run ./...]
 
   test:
-    desc: Run Go tests with the race detector
-    cmds: ['go test -race ./... {{.CLI_ARGS}}']
-
-  test:e2e:
-    desc: Run Bats E2E tests against a configured server (see test/e2e/README.md)
-    deps: [build]
+    desc: Run Go tests with the race detector (COVERAGE=true adds coverage.out)
     vars:
-      TAGS: '{{.TAGS | default "tier:pr,!orkes-only"}}'
-    cmds: ['bats --filter-tags {{.TAGS | shellQuote}} test/e2e/ {{.CLI_ARGS}}']
+      COVERAGE: '{{.COVERAGE | default "false"}}'
+      JSON: '{{.JSON | default "false"}}'
+    cmds:
+      - >-
+        go test -race
+        {{if eq .COVERAGE "true"}}-coverprofile=coverage.out -covermode=atomic{{end}}
+        {{if eq .JSON "true"}}-json{{end}}
+        ./... {{.CLI_ARGS}}
+        {{if eq .JSON "true"}}> test-results.json{{end}}
+
+  test:coverage:
+    desc: Run Go tests with race detection and write coverage.out
+    cmds:
+      - task: test
+        vars: {COVERAGE: 'true'}
+
+  test:json:
+    desc: Run Go tests and write test-results.json (COVERAGE=true adds coverage.out)
+    cmds:
+      - task: test
+        vars: {JSON: 'true'}
+
+  test:junit:
+    desc: Convert test-results.json to test-results.xml without rerunning tests
+    cmds:
+      - go run github.com/jstemmer/go-junit-report/v2@v2.1.0 -parser gojson -in test-results.json -out test-results.xml
 
   check:
-    desc: Run formatting checks, lint, and race tests
+    desc: Run CI checks (formatting, lint, build, tests, and JUnit conversion)
     cmds:
       - task: fmt:check
       - task: lint
-      - task: test
+      - task: build
+      - task: test:json
+      - task: test:junit

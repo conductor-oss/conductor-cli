@@ -35,6 +35,8 @@ jobs:
         version: v2.14.0
         install-only: true
 
+    # Define each individual check in Taskfile.yml so it can also run locally.
+    # Keep CI sequencing and failure handling in this workflow.
     - name: Check formatting
       run: task fmt:check
 
@@ -46,14 +48,12 @@ jobs:
 
     - name: Run tests
       id: tests
-      run: task test -- -v -json > test-results.json
+      run: task test:json
 
     - name: Convert test results to JUnit format
       id: test-report
       if: always() && (steps.tests.outcome == 'success' || steps.tests.outcome == 'failure')
-      run: |
-        go install github.com/jstemmer/go-junit-report/v2@latest
-        go-junit-report -parser gojson -in test-results.json -out test-results.xml
+      run: task test:junit
 
     - name: Publish Test Results
       uses: dorny/test-reporter@v1

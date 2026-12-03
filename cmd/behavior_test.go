@@ -46,6 +46,11 @@ func cliCommand(t *testing.T, args ...string) *exec.Cmd {
 		"PATH=" + os.Getenv("PATH"), "NO_COLOR=1", "TERM=xterm", "LANG=C.UTF-8",
 		"SYSTEMROOT=" + os.Getenv("SYSTEMROOT"),
 	}
+	// Keep subprocess coverage in the parent test's profile and avoid runtime
+	// warnings on stderr from instrumented binaries without GOCOVERDIR.
+	if coverDir := os.Getenv("GOCOVERDIR"); coverDir != "" {
+		command.Env = append(command.Env, "GOCOVERDIR="+coverDir)
+	}
 	command.WaitDelay = time.Second
 	return command
 }

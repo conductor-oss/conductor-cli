@@ -9,6 +9,31 @@ Conductor CLI (`conductor`) is a command-line tool for managing Netflix Conducto
 It also runs a local Conductor server for development (`conductor server start`), runs task workers
 (`conductor worker`), and manages AI agents (`conductor agent`, `conductor deploy`).
 
+## Testing
+
+Run `task check` for formatting, lint, build, tests, and JUnit conversion. Use
+`task test` for tests without reports, or `task test:coverage` to add `coverage.out`.
+`task test:json` writes `test-results.json`; `task test:junit` converts that file
+to `test-results.xml`. Set `COVERAGE=true` on `test:json` or `check` to add coverage.
+
+Fang controls CLI help and error text, including capitalization: tests expect
+`USAGE`, `COMMANDS`, and `Unknown flag:`, not Cobra's default strings. Exercise
+the production `Execute` path through the subprocess helpers in
+`cmd/behavior_test.go`; calling Cobra directly bypasses this formatting. The
+helpers isolate global state and set `NO_COLOR=1`, so redirected output must not
+contain terminal controls. PTY tests in `cmd/terminal_test.go` check rendered
+terminal output on Linux and macOS.
+Preserve `GOCOVERDIR` in subprocess environments: coverage-instrumented binaries
+otherwise emit warnings on stderr and fail output assertions.
+
+Keep full test/subtest names well below 1 KiB, including parent names. Use short
+`t.Run` case labels; put long descriptions and payloads in comments or assertion
+messages. [Go splits JSON output into 1 KiB chunks](https://github.com/golang/go/blob/go1.25.0/src/cmd/internal/test2json/test2json.go#L76-L97),
+and [go-junit-report's JSON reader](https://github.com/jstemmer/go-junit-report/blob/v2.1.0/parser/gotest/internal/reader/reader.go#L103-L125)
+parses each chunk as a complete line. Long names can therefore produce truncated
+JUnit cases with `No test result found` even when Go tests pass and conversion
+exits successfully. Check the generated XML for errors when changing test names.
+
 ## Installation
 
 ```bash
