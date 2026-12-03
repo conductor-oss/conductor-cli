@@ -99,9 +99,14 @@ func isLocalOnlyCommand(cmd *cobra.Command) bool {
 
 var rootCmd = &cobra.Command{
 	Use:   NAME,
-	Short: "conductor",
-	Long:  "CLI for Conductor",
+	Short: "Manage Conductor workflows and workers",
+	Long:  "CLI for Conductor. Run conductor man to install command references and topic guides.",
 	PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
+		if isDocumentationCommand(cmd) {
+			return nil
+		}
+		initConfig(cmd)
+
 		// Suppress debug logs from conductor-go SDK at runtime
 		stdlog.SetOutput(io.Discard)
 
@@ -224,6 +229,7 @@ var rootCmd = &cobra.Command{
 }
 
 func Execute(ctx context.Context) {
+	configureCompletion(rootCmd)
 	if err := fang.Execute(ctx, rootCmd); err != nil {
 		os.Exit(1)
 	}
@@ -259,7 +265,7 @@ func isSavingConfig() bool {
 // file was read.
 var envIsActiveSource bool
 
-func initConfig() {
+func initConfig(cmd *cobra.Command) {
 	activeProfile = effectiveProfile()
 
 	// Naming a file (--config or --profile) beats the ambient environment.
@@ -312,13 +318,16 @@ func initConfig() {
 	}
 
 	if viper.GetBool("verbose") {
-		reportConfigSources()
+		reportConfigSources(cmd)
 	}
 }
 
 // reportConfigSources prints where each setting came from.
-func reportConfigSources() {
-	res := cliconfig.NewResolution(activeProfile, loadedConfigFile, envIsActiveSource, rootFlagChanged)
+func reportConfigSources(cmd *cobra.Command) {
+	res := cliconfig.NewResolution(activeProfile, loadedConfigFile, envIsActiveSource, func(key string) bool {
+		f := cmd.Root().PersistentFlags().Lookup(key)
+		return f != nil && f.Changed
+	})
 
 	switch {
 	case res.EnvBound:
@@ -336,12 +345,6 @@ func reportConfigSources() {
 	}
 }
 
-// rootFlagChanged reports whether the user passed the flag for key.
-func rootFlagChanged(key string) bool {
-	f := rootCmd.PersistentFlags().Lookup(key)
-	return f != nil && f.Changed
-}
-
 // activeResolution describes what this invocation resolved, including the flags
 // cmd saw.
 func activeResolution(cmd *cobra.Command) cliconfig.Resolution {
@@ -352,8 +355,6 @@ func activeResolution(cmd *cobra.Command) cliconfig.Resolution {
 }
 
 func init() {
-	cobra.OnInitialize(initConfig)
-
 	// Suppress debug logs from conductor-go SDK
 	stdlog.SetOutput(io.Discard)
 	stdlog.SetFlags(0)
@@ -402,7 +403,7 @@ func init() {
 	rootCmd.PersistentFlags().String("server-type", "OSS", "Server type: OSS or Enterprise (can also be set via CONDUCTOR_SERVER_TYPE)")
 
 	// Profile and config management flags
-	rootCmd.PersistentFlags().StringVar(&profile, "profile", "", "use a specific profile (loads config-<profile>.yaml, can also be set via CONDUCTOR_PROFILE)")
+	rootCmd.PersistentFlags().StringVar(&profile, "profile", "", "use a specific profile (loads config-NAME.yaml, can also be set via CONDUCTOR_PROFILE)")
 
 	// Other flags
 	rootCmd.PersistentFlags().BoolVarP(&verbose, "verbose", "v", false, "print verbose logs")

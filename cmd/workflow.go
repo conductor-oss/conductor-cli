@@ -104,7 +104,7 @@ var (
 		Short:        "Search for workflow executions",
 		RunE:         searchWorkflowExecutions,
 		SilenceUsage: true,
-		Example:      "workflow search [flags] search_text",
+		Example:      "conductor workflow search [flags] search_text",
 	}
 
 	statusExecutionCmd = &cobra.Command{
@@ -112,7 +112,7 @@ var (
 		Short:        "Get workflow execution status",
 		RunE:         getWorkflowExecutionStatus,
 		SilenceUsage: true,
-		Example:      "workflow status [workflow_id] [workflow_id2]...",
+		Example:      "conductor workflow status [workflow_id] [workflow_id2]...",
 	}
 
 	getExecutionCmd = &cobra.Command{
@@ -120,16 +120,16 @@ var (
 		Short:        "Get full workflow execution details",
 		RunE:         getWorkflowExecution,
 		SilenceUsage: true,
-		Example:      "workflow get-execution [flags] [workflow_id] [workflow_id2]...",
+		Example:      "conductor workflow get-execution [flags] [workflow_id] [workflow_id2]...",
 	}
 
 	startExecutionCmd = &cobra.Command{
 		Use:          "start",
 		Short:        "Start workflow execution",
-		Long:         "Start workflow execution. Use --sync flag to execute synchronously and wait for completion.",
+		Long:         "Start workflow execution. Use --sync to wait for the server's synchronous response, which can arrive before completion. See conductor-workflow(1) for details.",
 		RunE:         startWorkflow,
 		SilenceUsage: true,
-		Example:      "workflow start --workflow my_workflow\nworkflow start --workflow my_workflow --sync --version 1",
+		Example:      "conductor workflow start --workflow my_workflow\nconductor workflow start --workflow my_workflow --sync --version 1",
 	}
 
 	terminateExecutionCmd = &cobra.Command{
@@ -137,7 +137,7 @@ var (
 		Short:        "Terminate a running workflow execution",
 		RunE:         terminateWorkflow,
 		SilenceUsage: true,
-		Example:      "workflow terminate [workflow_id]",
+		Example:      "conductor workflow terminate [workflow_id]",
 	}
 
 	pauseExecutionCmd = &cobra.Command{
@@ -145,7 +145,7 @@ var (
 		Short:        "Pause a running workflow execution",
 		RunE:         pauseWorkflow,
 		SilenceUsage: true,
-		Example:      "workflow pause [workflow_id]",
+		Example:      "conductor workflow pause [workflow_id]",
 	}
 
 	resumeExecutionCmd = &cobra.Command{
@@ -153,7 +153,7 @@ var (
 		Short:        "Resume a paused workflow execution",
 		RunE:         resumeWorkflow,
 		SilenceUsage: true,
-		Example:      "workflow resume [workflow_id]",
+		Example:      "conductor workflow resume [workflow_id]",
 	}
 
 	deleteExecutionCmd = &cobra.Command{
@@ -161,7 +161,7 @@ var (
 		Short:        "Delete a workflow execution",
 		RunE:         deleteWorkflowExecution,
 		SilenceUsage: true,
-		Example:      "workflow delete-execution [workflow_id]\nworkflow delete-execution --archive [workflow_id]",
+		Example:      "conductor workflow delete-execution [workflow_id]\nconductor workflow delete-execution --archive [workflow_id]",
 	}
 
 	restartExecutionCmd = &cobra.Command{
@@ -169,7 +169,7 @@ var (
 		Short:        "Restart a completed workflow",
 		RunE:         restartWorkflow,
 		SilenceUsage: true,
-		Example:      "workflow restart [workflow_id]\nworkflow restart --use-latest [workflow_id]",
+		Example:      "conductor workflow restart [workflow_id]\nconductor workflow restart --use-latest [workflow_id]",
 	}
 
 	retryExecutionCmd = &cobra.Command{
@@ -177,7 +177,7 @@ var (
 		Short:        "Retry the last failed task",
 		RunE:         retryWorkflow,
 		SilenceUsage: true,
-		Example:      "workflow retry [workflow_id]",
+		Example:      "conductor workflow retry [workflow_id]",
 	}
 
 	skipTaskExecutionCmd = &cobra.Command{
@@ -185,7 +185,7 @@ var (
 		Short:        "Skip a task in a running workflow",
 		RunE:         skipTask,
 		SilenceUsage: true,
-		Example:      "workflow skip-task [workflow_id] [task_ref_name]",
+		Example:      "conductor workflow skip-task [workflow_id] [task_ref_name]",
 	}
 
 	rerunExecutionCmd = &cobra.Command{
@@ -193,7 +193,7 @@ var (
 		Short:        "Rerun workflow from a specific task",
 		RunE:         rerunWorkflow,
 		SilenceUsage: true,
-		Example:      "workflow rerun [workflow_id] --task-id [task_id]",
+		Example:      "conductor workflow rerun [workflow_id] --task-id [task_id]",
 	}
 
 	jumpExecutionCmd = &cobra.Command{
@@ -201,7 +201,7 @@ var (
 		Short:        "Jump workflow execution to given task",
 		RunE:         jumpToTask,
 		SilenceUsage: true,
-		Example:      "workflow jump [workflow_id] [task_ref_name]",
+		Example:      "conductor workflow jump [workflow_id] [task_ref_name]",
 	}
 
 	updateStateExecutionCmd = &cobra.Command{
@@ -209,7 +209,7 @@ var (
 		Short:        "Update workflow state (variables and tasks)",
 		RunE:         updateWorkflowState,
 		SilenceUsage: true,
-		Example:      "workflow update-state [workflow_id] --variables '{\"key\":\"value\"}'",
+		Example:      "conductor workflow update-state [workflow_id] --variables '{\"key\":\"value\"}'",
 	}
 )
 
@@ -859,14 +859,7 @@ func getWorkflowExecutionStatus(cmd *cobra.Command, args []string) error {
 }
 
 // resolveWorkflowStatus returns the status of a workflow execution.
-//
-// It first tries GetWorkflowState (GET /workflow/{id}/status), the cheap
-// purpose-built endpoint available on Orkes Conductor. OSS Conductor does not
-// implement that route and returns 404, so on a 404 we fall back to fetching
-// the full workflow (GET /workflow/{id}), which is available on all server
-// versions and carries the same status value. Gating on the 404 response —
-// rather than serverType — keeps this working even when serverType is
-// misconfigured, and automatically uses the fast path once OSS adds /status.
+// Fall back to the full execution when the status endpoint returns 404.
 func resolveWorkflowStatus(workflowClient *client.WorkflowResourceApiService, id string) (string, error) {
 	//nolint:bodyclose // The Conductor SDK consumes and closes the response body.
 	state, resp, getStateErr := workflowClient.GetWorkflowState(context.Background(), id, true, true)
@@ -1363,7 +1356,7 @@ func init() {
 	startExecutionCmd.Flags().StringP("file", "f", "", "Input file with json data")
 	startExecutionCmd.Flags().Int32("version", 0, "Workflow version (optional)")
 	startExecutionCmd.Flags().StringP("correlation", "", "", "Correlation ID")
-	startExecutionCmd.Flags().Bool("sync", false, "Execute synchronously and wait for completion")
+	startExecutionCmd.Flags().Bool("sync", false, "Wait for the server's synchronous response")
 	startExecutionCmd.Flags().StringP("wait-until", "u", "", "Wait until task completes (only with --sync)")
 	startExecutionCmd.Flags().Bool("full", false, "Print full workflow run JSON instead of just the output (only with --sync)")
 	startExecutionCmd.MarkFlagsMutuallyExclusive("input", "file")

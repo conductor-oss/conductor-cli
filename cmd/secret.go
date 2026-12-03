@@ -40,7 +40,7 @@ var (
 		Short:        "List all secrets",
 		RunE:         listSecrets,
 		SilenceUsage: true,
-		Example:      "secret list --with-tags",
+		Example:      "conductor secret list --with-tags",
 	}
 
 	getSecretCmd = &cobra.Command{
@@ -48,7 +48,7 @@ var (
 		Short:        "Get secret value",
 		RunE:         getSecret,
 		SilenceUsage: true,
-		Example:      "secret get db_password --show-value",
+		Example:      "conductor secret get db_password --show-value",
 	}
 
 	putSecretCmd = &cobra.Command{
@@ -57,16 +57,12 @@ var (
 		Long:         "Create or update a secret. Value can be provided as argument, via --value flag, or from stdin",
 		RunE:         putSecret,
 		SilenceUsage: true,
-		Example: `  # Put secret with value as argument
-  conductor secret put db_password mySecretValue
+		Example: `  conductor secret put db_password mySecretValue
 
-  # Put secret with value from flag
   conductor secret put db_password --value mySecretValue
 
-  # Put secret from stdin
   echo "mySecretValue" | conductor secret put db_password
 
-  # Put secret from file
   cat secret.txt | conductor secret put db_password`,
 	}
 
@@ -75,7 +71,7 @@ var (
 		Short:        "Delete a secret",
 		RunE:         deleteSecret,
 		SilenceUsage: true,
-		Example:      "secret delete db_password",
+		Example:      "conductor secret delete db_password",
 	}
 
 	existsSecretCmd = &cobra.Command{
@@ -83,7 +79,7 @@ var (
 		Short:        "Check if a secret exists",
 		RunE:         existsSecret,
 		SilenceUsage: true,
-		Example:      "secret exists db_password",
+		Example:      "conductor secret exists db_password",
 	}
 
 	tagListCmd = &cobra.Command{
@@ -91,7 +87,7 @@ var (
 		Short:        "List tags for a secret",
 		RunE:         tagList,
 		SilenceUsage: true,
-		Example:      "secret tag-list db_password",
+		Example:      "conductor secret tag-list db_password",
 	}
 
 	tagAddCmd = &cobra.Command{

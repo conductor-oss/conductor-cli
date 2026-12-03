@@ -128,7 +128,7 @@ func newIntegrationCommand() *cobra.Command {
 	ops.Flags().String("type", "", "Discover by provider type")
 	ops.Flags().String("name", "", "Inspect an exact operation name")
 	create := add("create [json_payload]", "Create a saved connection from JSON, --file or stdin", cobra.MaximumNArgs(1), createConnection)
-	create.Long = `Create a saved connection from a JSON argument, --file, or stdin. Supply the connection name and provider type. If category is omitted or empty, the CLI uses the registered provider category. Run conductor integration type-config <type> for provider-specific configuration fields.
+	create.Long = `Create a saved connection from a JSON argument, --file, or stdin. Supply connection name and provider type. An omitted or empty category uses the registered provider category. Run conductor integration type-config <type> for provider-specific configuration fields.
 
 Use $.env.VAR as the entire string value of a configuration field to read it from the CLI environment. Other fields, including description, remain literal.`
 	create.Example = `  conductor integration create '{"name":"payments-test","type":"stripe","category":"MCP","enabled":true,"description":"Test payments","configuration":{"api_key":"$.env.STRIPE_TEST_KEY"}}'

@@ -47,7 +47,7 @@ var (
 		Short:        "Delete Webhook",
 		RunE:         deleteWebhook,
 		SilenceUsage: true,
-		Example:      "webhook delete <webhook_id>",
+		Example:      "conductor webhook delete <webhook_id>",
 	}
 
 	getWebHookMetadataCmd = &cobra.Command{
@@ -55,7 +55,7 @@ var (
 		Short:        "Get Webhook",
 		RunE:         get,
 		SilenceUsage: true,
-		Example:      "webhook get <webhook_id>",
+		Example:      "conductor webhook get <webhook_id>",
 	}
 
 	createWebHookMetadataCmd = &cobra.Command{
@@ -63,7 +63,7 @@ var (
 		Short:        "Create Webhook",
 		RunE:         create,
 		SilenceUsage: true,
-		Example:      "webhook create --name my-webhook --file webhook.json",
+		Example:      "conductor webhook create --name my-webhook --file webhook.json",
 	}
 
 	updateWebHookMetadataCmd = &cobra.Command{
@@ -71,7 +71,7 @@ var (
 		Short:        "Update Webhook",
 		RunE:         updateWebhook,
 		SilenceUsage: true,
-		Example:      "webhook update <webhook_id> --file webhook.json",
+		Example:      "conductor webhook update <webhook_id> --file webhook.json",
 	}
 )
 
