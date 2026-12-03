@@ -17,6 +17,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -30,6 +31,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/charmbracelet/fang"
 	"github.com/spf13/cobra"
 )
 
@@ -845,5 +847,33 @@ func TestBrowserErrorCodes(t *testing.T) {
 				t.Fatalf("got  %q\nwant %q", got, c.want)
 			}
 		})
+	}
+}
+
+// Fang styles errors into a padded block; create-app's must stay plain so the first line is exact.
+func TestCreateAppErrorHandlerPrintsPlainFirstLine(t *testing.T) {
+	for _, tc := range []struct {
+		label string
+		err   error
+		want  string
+	}{
+		{"plain", createAppFail("invalid_name", "bad %q", "x!"), "Error: create-app failed (invalid_name): bad \"x!\"\n"},
+		{"with hint", &createAppError{Code: "timeout", Detail: "no answer", Hint: "Run it again."},
+			"Error: create-app failed (timeout): no answer\nRun it again.\n"},
+		{"wrapped", fmt.Errorf("context: %w", createAppFail("denied", "access was denied")),
+			"Error: create-app failed (denied): access was denied\n"},
+	} {
+		t.Run(tc.label, func(t *testing.T) {
+			var out bytes.Buffer
+			createAppErrorHandler(&out, fang.Styles{}, tc.err)
+			if out.String() != tc.want {
+				t.Fatalf("got  %q\nwant %q", out.String(), tc.want)
+			}
+		})
+	}
+	var out bytes.Buffer
+	createAppErrorHandler(&out, fang.Styles{}, errors.New("workflow not found"))
+	if strings.HasPrefix(out.String(), "Error: ") || !strings.Contains(out.String(), "workflow not found") {
+		t.Fatalf("other errors must keep Fang's rendering: %q", out.String())
 	}
 }

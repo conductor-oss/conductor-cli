@@ -19,6 +19,7 @@ import (
 	"crypto/rand"
 	"crypto/subtle"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"html"
 	"io"
@@ -36,6 +37,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/charmbracelet/fang"
 	"github.com/conductor-oss/conductor-cli/internal/cliconfig"
 	"github.com/conductor-sdk/conductor-go/sdk/authentication"
 	"github.com/conductor-sdk/conductor-go/sdk/settings"
@@ -185,6 +187,18 @@ func (e *createAppError) Error() string {
 		s += "\n" + e.Hint
 	}
 	return s
+}
+
+// createAppErrorHandler prints a create-app failure as plain text, so its first line is exactly
+// "Error: create-app failed (<code>): <detail>" whether or not stderr is a terminal. Every other
+// error goes to Fang's default handler unchanged.
+func createAppErrorHandler(w io.Writer, styles fang.Styles, err error) {
+	var appErr *createAppError
+	if errors.As(err, &appErr) {
+		fmt.Fprintln(w, "Error: "+appErr.Error())
+		return
+	}
+	fang.DefaultErrorHandler(w, styles, err)
 }
 
 func createAppFail(code, format string, a ...interface{}) error {

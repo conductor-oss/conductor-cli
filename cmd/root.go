@@ -225,7 +225,7 @@ var rootCmd = &cobra.Command{
 }
 
 func Execute(ctx context.Context) {
-	if err := fang.Execute(ctx, rootCmd); err != nil {
+	if err := fang.Execute(ctx, rootCmd, fang.WithErrorHandler(createAppErrorHandler)); err != nil {
 		os.Exit(1)
 	}
 }
