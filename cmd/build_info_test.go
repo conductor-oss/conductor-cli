@@ -24,14 +24,14 @@ func TestResolveBuildInfo(t *testing.T) {
 		version, commit, date string
 		want                  buildMetadata
 	}{
-		{name: "no metadata", want: buildMetadata{"dev", "none", "unknown"}},
-		{name: "development module", metadata: &debug.BuildInfo{Main: debug.Module{Version: "(devel)"}}, want: buildMetadata{"dev", "none", "unknown"}},
+		{name: "no metadata", want: buildMetadata{"dev", "", "unknown"}},
+		{name: "development module", metadata: &debug.BuildInfo{Main: debug.Module{Version: "(devel)"}}, want: buildMetadata{"dev", "", "unknown"}},
 		{name: "embedded metadata", metadata: metadata, want: buildMetadata{"v1.2.3", "abc123", "unknown"}},
 		{name: "version override retains revision", metadata: metadata, version: "v2.0.0", want: buildMetadata{"v2.0.0", "abc123", "unknown"}},
 		{name: "linker overrides", metadata: metadata, version: "v2.0.0", commit: "def456", date: "2026-10-12T00:00:00Z", want: buildMetadata{"v2.0.0", "def456", "2026-10-12T00:00:00Z"}},
 		{name: "modified checkout", metadata: modified, want: buildMetadata{"dev", "abc123 (modified)", "unknown"}},
 		{name: "modified with override", metadata: modified, commit: "def456", want: buildMetadata{"dev", "def456 (modified)", "unknown"}},
-		{name: "modified without revision", metadata: &debug.BuildInfo{Settings: []debug.BuildSetting{{Key: "vcs.modified", Value: "true"}}}, want: buildMetadata{"dev", "none", "unknown"}},
+		{name: "modified without revision", metadata: &debug.BuildInfo{Settings: []debug.BuildSetting{{Key: "vcs.modified", Value: "true"}}}, want: buildMetadata{"dev", "", "unknown"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := resolveBuildInfo(tc.metadata, tc.version, tc.commit, tc.date)

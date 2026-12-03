@@ -16,10 +16,12 @@ import (
 	"strings"
 	"time"
 
+	"github.com/conductor-oss/conductor-cli/internal/foundry/buildinfo"
 	"github.com/conductor-oss/conductor-cli/internal/foundry/fault"
 	"github.com/conductor-oss/conductor-cli/internal/foundry/foundryurl"
 	"github.com/conductor-oss/conductor-cli/internal/foundry/logging"
 	"github.com/conductor-oss/conductor-cli/internal/foundry/urlutil"
+	"github.com/conductor-oss/conductor-cli/internal/useragent"
 )
 
 type Client struct {
@@ -173,7 +175,8 @@ func (c *Client) send(ctx context.Context, method string, path *url.URL, query u
 	if section, ok := body.(*io.SectionReader); ok {
 		req.ContentLength = section.Size()
 	}
-	req.Header.Set("User-Agent", "conductor-foundry/go")
+	metadata := buildinfo.Current()
+	req.Header.Set("User-Agent", useragent.Format(metadata.Version, metadata.Commit))
 	if token != "" {
 		req.Header.Set("Authorization", "Bearer "+token)
 	}

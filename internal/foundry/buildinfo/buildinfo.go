@@ -51,8 +51,8 @@ func resolve(info *debug.BuildInfo, version, commit, buildTime string) Info {
 		}
 	}
 	result.Version = cmp.Or(version, moduleVersion, "0.1.0")
-	result.Commit = cmp.Or(commit, revision, "unknown")
-	if modified && result.Commit != "unknown" {
+	result.Commit = cmp.Or(commit, revision)
+	if modified && result.Commit != "" {
 		result.Commit += " (modified)"
 	}
 	return result
