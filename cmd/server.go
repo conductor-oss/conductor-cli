@@ -631,9 +631,9 @@ func startServer(cmd *cobra.Command, args []string) error {
 		javaArgs = append(javaArgs, fmt.Sprintf("--server.port=%d", port))
 	}
 
-	// Enable AI integration + embedded AgentSpan by default for the local dev server.
+	// Enable AI integration by default for the local dev server.
 	// Passed as command-line args (Spring Boot's highest-precedence source) so this holds
-	// regardless of the downloaded jar's baked default; agentspan.embedded resolves from it.
+	// regardless of the downloaded jar's baked default.
 	javaArgs = append(javaArgs, localServerArgs()...)
 
 	serverTypeDisplay := "OSS"
@@ -896,7 +896,7 @@ func updateServer(cmd *cobra.Command, args []string) error {
 }
 
 // localServerArgs returns the Spring Boot command-line args that every local server start
-// passes. They turn on the AI integration with the embedded AgentSpan runtime, and the
+// passes. They turn on the AI integration, which includes the agent runtime, and the
 // workflow message queue, so agentic workflows and workflow messaging work out of the box
 // with `conductor server start`.
 //
@@ -905,7 +905,6 @@ func updateServer(cmd *cobra.Command, args []string) error {
 func localServerArgs() []string {
 	return []string{
 		"--conductor.integrations.ai.enabled=true",
-		"--agentspan.embedded=true",
 		"--conductor.workflow-message-queue.enabled=true",
 	}
 }
