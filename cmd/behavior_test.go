@@ -170,3 +170,23 @@ func TestCLIUsageError(t *testing.T) {
 		t.Fatalf("exit=%d stdout=%q stderr=%q", code, out, stderr)
 	}
 }
+
+func TestCLIFoundryUserAgent(t *testing.T) {
+	t.Parallel()
+	var requests atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests.Add(1)
+		if got := r.Header.Values("User-Agent"); len(got) != 1 || got[0] != userAgent() {
+			t.Errorf("%s User-Agent = %q, want %q", r.URL.Path, got, userAgent())
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"items":[]}`))
+	}))
+	t.Cleanup(server.Close)
+	command := cliCommand(t, "foundry", "workspace", "list", "--json")
+	command.Env = append(command.Env, "FOUNDRY_URL="+server.URL, "FOUNDRY_TOKEN=test-token")
+	out, err := command.CombinedOutput()
+	if err != nil || requests.Load() != 1 {
+		t.Fatalf("err=%v requests=%d output=%q", err, requests.Load(), out)
+	}
+}
