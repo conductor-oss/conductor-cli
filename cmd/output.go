@@ -15,7 +15,7 @@ package cmd
 
 import (
 	"encoding/csv"
-	"fmt"
+	"errors"
 	"os"
 	"strings"
 
@@ -38,7 +38,7 @@ func GetOutputFormat(cmd *cobra.Command) (OutputFormat, error) {
 	csvOutput, _ := cmd.Flags().GetBool("csv")
 
 	if jsonOutput && csvOutput {
-		return "", fmt.Errorf("cannot use both --json and --csv flags")
+		return "", errors.New("cannot use both --json and --csv flags")
 	}
 
 	if jsonOutput {
@@ -62,19 +62,20 @@ func NewCSVWriter() *CSVWriter {
 	}
 }
 
-// WriteHeader writes the CSV header row
+// WriteHeader writes the CSV header row. Buffered output errors are returned by Flush.
 func (c *CSVWriter) WriteHeader(headers ...string) {
-	c.writer.Write(headers)
+	_ = c.writer.Write(headers)
 }
 
-// WriteRow writes a CSV data row
+// WriteRow writes a CSV data row. Buffered output errors are returned by Flush.
 func (c *CSVWriter) WriteRow(values ...string) {
-	c.writer.Write(values)
+	_ = c.writer.Write(values)
 }
 
 // Flush flushes the CSV writer
-func (c *CSVWriter) Flush() {
+func (c *CSVWriter) Flush() error {
 	c.writer.Flush()
+	return c.writer.Error()
 }
 
 // EscapeCSV escapes a string value for CSV output

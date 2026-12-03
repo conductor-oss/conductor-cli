@@ -134,7 +134,8 @@ func TestDeployNormalizesErrorResponse(t *testing.T) {
 		_, _ = w.Write([]byte(`{"message":"bad skill"}`))
 	})
 	_, err := c.Deploy(context.Background(), "skill", json.RawMessage(`{}`))
-	apiErr, ok := err.(*transport.APIError)
+	apiErr := &transport.APIError{}
+	ok := errors.As(err, &apiErr)
 	if !ok {
 		t.Fatalf("error = %T, want *transport.APIError", err)
 	}
@@ -406,7 +407,7 @@ func TestStreamExecutionEndsWhenServerHoldsConnectionOpen(t *testing.T) {
 func TestStreamAbandonsSendWhenConsumerStopsReading(t *testing.T) {
 	c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", mimeEventStream)
-		for i := 0; i < sseChannelBuffer*2; i++ {
+		for range sseChannelBuffer * 2 {
 			if _, err := io.WriteString(w, "event: message\ndata: {}\n\n"); err != nil {
 				return
 			}

@@ -11,12 +11,12 @@
  * specific language governing permissions and limitations under the License.
  */
 
-
 package cmd
 
 import (
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -37,12 +37,12 @@ func getTokenExpiry(tokenString string) (int64, error) {
 
 	claims, ok := token.Claims.(jwt.MapClaims)
 	if !ok {
-		return 0, fmt.Errorf("invalid token claims")
+		return 0, errors.New("invalid token claims")
 	}
 
 	exp, ok := claims["exp"]
 	if !ok {
-		return 0, fmt.Errorf("token does not contain exp claim")
+		return 0, errors.New("token does not contain exp claim")
 	}
 
 	switch v := exp.(type) {
@@ -53,7 +53,7 @@ func getTokenExpiry(tokenString string) (int64, error) {
 	case json.Number:
 		expInt, err := v.Int64()
 		if err != nil {
-			return 0, fmt.Errorf("invalid exp claim format: %v", err)
+			return 0, fmt.Errorf("invalid exp claim format: %w", err)
 		}
 		return expInt, nil
 	default:
@@ -71,17 +71,17 @@ func getTokenExpiryManual(tokenString string) (int64, error) {
 
 	payload, err := base64.RawURLEncoding.DecodeString(parts[1])
 	if err != nil {
-		return 0, fmt.Errorf("failed to decode JWT payload: %v", err)
+		return 0, fmt.Errorf("failed to decode JWT payload: %w", err)
 	}
 
-	var claims map[string]interface{}
+	var claims map[string]any
 	if err := json.Unmarshal(payload, &claims); err != nil {
-		return 0, fmt.Errorf("failed to parse JWT claims: %v", err)
+		return 0, fmt.Errorf("failed to parse JWT claims: %w", err)
 	}
 
 	exp, ok := claims["exp"]
 	if !ok {
-		return 0, fmt.Errorf("token does not contain exp claim")
+		return 0, errors.New("token does not contain exp claim")
 	}
 
 	switch v := exp.(type) {
@@ -116,7 +116,7 @@ func isTokenExpired(expiryUnix int64, bufferSeconds int64) bool {
 // Returns error if token is expired
 func validateUserToken(tokenString string) error {
 	if tokenString == "" {
-		return fmt.Errorf("token is empty")
+		return errors.New("token is empty")
 	}
 
 	expiry, err := getTokenExpiry(tokenString)
@@ -129,7 +129,7 @@ func validateUserToken(tokenString string) error {
 	}
 
 	if isTokenExpired(expiry, 0) {
-		return fmt.Errorf("your token has expired\nPlease check your authentication settings. Run 'conductor config save' to configure credentials")
+		return errors.New("your token has expired\nPlease check your authentication settings. Run 'conductor config save' to configure credentials")
 	}
 
 	return nil

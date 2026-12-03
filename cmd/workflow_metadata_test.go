@@ -11,7 +11,6 @@
  * specific language governing permissions and limitations under the License.
  */
 
-
 package cmd
 
 import (
@@ -20,6 +19,13 @@ import (
 	"strings"
 	"testing"
 )
+
+func TestParseWorkflowMapRejectsVersionOverflow(t *testing.T) {
+	versions := parseWorkflowMap("max:2147483647,min:-2147483648,overflow:2147483648,underflow:-2147483649,invalid:x")
+	if len(versions) != 2 || versions["max"] != 2147483647 || versions["min"] != -2147483648 {
+		t.Fatalf("unexpected parsed versions: %v", versions)
+	}
+}
 
 func TestParseJSONError(t *testing.T) {
 	tests := []struct {
@@ -67,14 +73,14 @@ func TestParseJSONError(t *testing.T) {
 			inputError:  errors.New("cannot unmarshal string into Go struct field"),
 			jsonContent: `{"name": 123}`,
 			contextName: "task definition",
-			expected:    "Invalid task definition format",
+			expected:    "invalid task definition format",
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			result := parseJSONError(tt.inputError, tt.jsonContent, tt.contextName)
-			
+
 			if !strings.Contains(result.Error(), tt.expected) {
 				t.Errorf("expected error to contain '%s', got '%s'", tt.expected, result.Error())
 			}
@@ -117,11 +123,11 @@ func TestParseJSONError_QuoteCountLogic(t *testing.T) {
 	}
 
 	baseError := errors.New(`invalid character 'w' in string literal`)
-	
+
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			result := parseJSONError(baseError, tt.jsonContent, "workflow definition")
-			
+
 			if tt.expectLine > 0 {
 				if !strings.Contains(result.Error(), "line") {
 					t.Errorf("expected error to mention line number, got '%s'", result.Error())
@@ -138,14 +144,14 @@ func TestParseJSONError_QuoteCountLogic(t *testing.T) {
 
 func TestParseAPIError(t *testing.T) {
 	tests := []struct {
-		name        string
-		inputError  error
-		defaultMsg  string
-		expected    []string // Multiple strings that should be in the result
+		name       string
+		inputError error
+		defaultMsg string
+		expected   []string // Multiple strings that should be in the result
 	}{
 		// Test error with body JSON
 		{
-			name: "error with body JSON",
+			name:       "error with body JSON",
 			inputError: errors.New(`error: {"status":400,"message":"Invalid request"}, body: {"status":400,"message":"Workflow validation failed","validationErrors":[{"path":"tasks[0].name","message":"Task name is required"}]}`),
 			defaultMsg: "Failed to create workflow",
 			expected:   []string{"Failed to create workflow", "Workflow validation failed", "tasks[0].name: Task name is required", "status: 400"},
@@ -190,7 +196,7 @@ func TestParseAPIError(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			result := parseAPIError(tt.inputError, tt.defaultMsg)
-			
+
 			for _, expectedText := range tt.expected {
 				if !strings.Contains(result.Error(), expectedText) {
 					t.Errorf("expected error to contain '%s', got '%s'", expectedText, result.Error())
@@ -204,7 +210,7 @@ func TestParseAPIError_JSONStructures(t *testing.T) {
 	// Test specific JSON structures that the function should handle
 	tests := []struct {
 		name         string
-		errorJSON    map[string]interface{}
+		errorJSON    map[string]any
 		errorFormat  string // "error" or "body"
 		defaultMsg   string
 		expectStatus bool
@@ -212,10 +218,10 @@ func TestParseAPIError_JSONStructures(t *testing.T) {
 	}{
 		{
 			name: "complete error response",
-			errorJSON: map[string]interface{}{
+			errorJSON: map[string]any{
 				"status":  400,
 				"message": "Validation failed",
-				"validationErrors": []map[string]interface{}{
+				"validationErrors": []map[string]any{
 					{"path": "name", "message": "Name is required"},
 					{"path": "version", "message": "Version must be positive"},
 				},
@@ -227,7 +233,7 @@ func TestParseAPIError_JSONStructures(t *testing.T) {
 		},
 		{
 			name: "error response without validation errors",
-			errorJSON: map[string]interface{}{
+			errorJSON: map[string]any{
 				"status":  404,
 				"message": "Workflow not found",
 			},
@@ -238,7 +244,7 @@ func TestParseAPIError_JSONStructures(t *testing.T) {
 		},
 		{
 			name: "minimal error response",
-			errorJSON: map[string]interface{}{
+			errorJSON: map[string]any{
 				"message": "Something went wrong",
 			},
 			errorFormat:  "body",

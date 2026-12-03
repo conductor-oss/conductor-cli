@@ -14,6 +14,7 @@
 package cmd
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -64,7 +65,7 @@ events in real time. Use --no-stream to start it and just print the execution id
 		case runName != "":
 			req = agent.RunRequest{Name: runName, Prompt: prompt, SessionID: runSession}
 		default:
-			return fmt.Errorf("specify either --name or --config")
+			return errors.New("specify either --name or --config")
 		}
 
 		exec, err := svc.Run(cmd.Context(), req)
@@ -111,52 +112,48 @@ func createTerminalSink() terminalSink {
 
 func (s terminalSink) OnEvent(e agent.SSEEvent) error {
 	p := e.Payload()
+	var err error
 
 	switch e.ResolvedType() {
 	case agent.EventThinking:
-		fmt.Fprintf(s.w, "  [thinking] %s\n", truncate(p.Content, truncThinking))
+		_, err = fmt.Fprintf(s.w, "  [thinking] %s\n", truncate(p.Content, truncThinking))
 	case agent.EventToolCall:
-		fmt.Fprintf(s.w, "  [tool] %s(%s)\n", p.ToolName, truncate(p.Args.String(), truncToolInput))
+		_, err = fmt.Fprintf(s.w, "  [tool] %s(%s)\n", p.ToolName, truncate(p.Args.String(), truncToolInput))
 	case agent.EventToolResult:
-		fmt.Fprintf(s.w, "  [result] %s -> %s\n", p.ToolName, truncate(p.Result.String(), truncToolResult))
+		_, err = fmt.Fprintf(s.w, "  [result] %s -> %s\n", p.ToolName, truncate(p.Result.String(), truncToolResult))
 	case agent.EventHandoff:
-		fmt.Fprintf(s.w, "  [handoff] -> %s\n", p.Target)
+		_, err = fmt.Fprintf(s.w, "  [handoff] -> %s\n", p.Target)
 	case agent.EventMessage:
-		if p.Content != "" {
-			fmt.Fprint(s.w, p.Content)
-		}
+		_, err = fmt.Fprint(s.w, p.Content)
 	case agent.EventWaiting:
-		fmt.Fprintf(s.w, "  [waiting] human input required (execution: %s)\n", p.ExecutionID)
+		_, err = fmt.Fprintf(s.w, "  [waiting] human input required (execution: %s)\n", p.ExecutionID)
 	case agent.EventGuardrailPass:
-		fmt.Fprintf(s.w, "  [guardrail] PASS %s\n", p.GuardrailName)
+		_, err = fmt.Fprintf(s.w, "  [guardrail] PASS %s\n", p.GuardrailName)
 	case agent.EventGuardrailFail:
 		// The failure detail rides in content; a server that omits it leaves the
 		// name standing alone rather than trailing an empty separator.
 		if p.Content != "" {
-			fmt.Fprintf(s.w, "  [guardrail] FAIL %s: %s\n", p.GuardrailName, p.Content)
+			_, err = fmt.Fprintf(s.w, "  [guardrail] FAIL %s: %s\n", p.GuardrailName, p.Content)
 		} else {
-			fmt.Fprintf(s.w, "  [guardrail] FAIL %s\n", p.GuardrailName)
+			_, err = fmt.Fprintf(s.w, "  [guardrail] FAIL %s\n", p.GuardrailName)
 		}
 	case agent.EventError:
-		fmt.Fprintf(s.w, "  [error] %s\n", p.Content)
+		_, err = fmt.Fprintf(s.w, "  [error] %s\n", p.Content)
 	case agent.EventDone:
 		if out := p.Output.String(); out != "" {
-			fmt.Fprintln(s.w)
-			fmt.Fprintln(s.w, out)
+			_, err = fmt.Fprintf(s.w, "\n%s\n", out)
 		}
 	default:
-		if t := e.ResolvedType(); t != "" {
-			fmt.Fprintf(s.w, "  [%s] %s\n", t, truncate(string(e.Data), truncEventData))
-		}
+		return s.unknownEvent(e)
 	}
-	return nil
+	return err
 }
 
-func truncate(s string, max int) string {
-	if len(s) <= max {
+func truncate(s string, limit int) string {
+	if len(s) <= limit {
 		return s
 	}
-	return s[:max] + "..."
+	return s[:limit] + "..."
 }
 
 func init() {
@@ -168,4 +165,12 @@ func init() {
 	agentStreamCmd.Flags().StringVar(&streamLastEventID, "last-event-id", "", "Resume streaming after this event id")
 
 	agentCmd.AddCommand(agentRunCmd, agentStreamCmd)
+}
+
+func (s terminalSink) unknownEvent(e agent.SSEEvent) error {
+	if t := e.ResolvedType(); t != "" {
+		_, err := fmt.Fprintf(s.w, "  [%s] %s\n", t, truncate(string(e.Data), truncEventData))
+		return err
+	}
+	return nil
 }

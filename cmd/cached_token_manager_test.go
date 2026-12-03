@@ -89,20 +89,6 @@ func TestGetConfigPath(t *testing.T) {
 func TestTokenCachePath(t *testing.T) {
 	// Each case runs against its own HOME so the developer's real
 	// ~/.conductor-cli is never read or written.
-	newHome := func(t *testing.T, withDefaultConfig bool) string {
-		t.Helper()
-		home := t.TempDir()
-		dir := filepath.Join(home, ".conductor-cli")
-		if err := os.MkdirAll(dir, 0755); err != nil {
-			t.Fatal(err)
-		}
-		if withDefaultConfig {
-			if err := os.WriteFile(filepath.Join(dir, "config.yaml"), []byte("server: http://x\n"), 0600); err != nil {
-				t.Fatal(err)
-			}
-		}
-		return home
-	}
 
 	t.Run("environment as the active source disables caching", func(t *testing.T) {
 		// The config file exists, but the environment supplied this run's
@@ -110,7 +96,7 @@ func TestTokenCachePath(t *testing.T) {
 		// the identity the file holds: a later run with the environment unset
 		// would pair the file's key and secret with a token minted from
 		// different credentials.
-		home := newHome(t, true)
+		home := newTokenCacheHome(t, true)
 		t.Setenv("HOME", home)
 
 		got, err := tokenCachePath("", true)
@@ -126,7 +112,7 @@ func TestTokenCachePath(t *testing.T) {
 		// Creating the file would leave a config.yaml on someone who runs from
 		// environment variables, and it would then supply every setting on a
 		// later run with the environment unset.
-		t.Setenv("HOME", newHome(t, false))
+		t.Setenv("HOME", newTokenCacheHome(t, false))
 
 		got, err := tokenCachePath("", false)
 		if err != nil {
@@ -138,7 +124,7 @@ func TestTokenCachePath(t *testing.T) {
 	})
 
 	t.Run("default config present is cached to", func(t *testing.T) {
-		home := newHome(t, true)
+		home := newTokenCacheHome(t, true)
 		t.Setenv("HOME", home)
 
 		got, err := tokenCachePath("", false)
@@ -152,7 +138,7 @@ func TestTokenCachePath(t *testing.T) {
 	})
 
 	t.Run("default alias behaves like an empty name", func(t *testing.T) {
-		t.Setenv("HOME", newHome(t, false))
+		t.Setenv("HOME", newTokenCacheHome(t, false))
 
 		empty, err := tokenCachePath("", false)
 		if err != nil {
@@ -171,7 +157,7 @@ func TestTokenCachePath(t *testing.T) {
 		// initConfig exits when a named profile's file is absent, so reaching
 		// here means it exists. The guard must not extend to named profiles, or
 		// key/secret users would silently lose token caching.
-		home := newHome(t, false)
+		home := newTokenCacheHome(t, false)
 		t.Setenv("HOME", home)
 
 		got, err := tokenCachePath("production", false)
@@ -203,12 +189,14 @@ func TestReadConfigFile(t *testing.T) {
 		tmpDir := t.TempDir()
 		configPath := filepath.Join(tmpDir, "config.yaml")
 
-		data := map[string]interface{}{
-			"server":    "http://localhost:8080/api",
-			"auth-key":  "my-key",
+		data := map[string]any{
+			"server":   "http://localhost:8080/api",
+			"auth-key": "my-key",
 		}
 		yamlData, _ := yaml.Marshal(data)
-		os.WriteFile(configPath, yamlData, 0600)
+		if err := os.WriteFile(configPath, yamlData, 0600); err != nil {
+			t.Fatal(err)
+		}
 
 		mgr := &CachedTokenManager{configPath: configPath}
 		result, err := mgr.readConfigFile()
@@ -227,7 +215,9 @@ func TestReadConfigFile(t *testing.T) {
 		tmpDir := t.TempDir()
 		configPath := filepath.Join(tmpDir, "bad.yaml")
 		// Use content that can't be unmarshalled into map[string]interface{}
-		os.WriteFile(configPath, []byte("- item1\n- item2\n"), 0600)
+		if err := os.WriteFile(configPath, []byte("- item1\n- item2\n"), 0600); err != nil {
+			t.Fatal(err)
+		}
 
 		mgr := &CachedTokenManager{configPath: configPath}
 		_, err := mgr.readConfigFile()
@@ -267,7 +257,7 @@ func TestSaveCachedToken(t *testing.T) {
 			t.Fatalf("ReadFile error: %v", err)
 		}
 
-		var config map[string]interface{}
+		var config map[string]any
 		if err := yaml.Unmarshal(data, &config); err != nil {
 			t.Fatalf("Unmarshal error: %v", err)
 		}
@@ -282,12 +272,14 @@ func TestSaveCachedToken(t *testing.T) {
 		configPath := filepath.Join(tmpDir, "config.yaml")
 
 		// Write existing config
-		existing := map[string]interface{}{
+		existing := map[string]any{
 			"server":   "http://prod:8080/api",
 			"auth-key": "existing-key",
 		}
 		yamlData, _ := yaml.Marshal(existing)
-		os.WriteFile(configPath, yamlData, 0600)
+		if err := os.WriteFile(configPath, yamlData, 0600); err != nil {
+			t.Fatal(err)
+		}
 
 		mgr := &CachedTokenManager{
 			configPath:  configPath,
@@ -302,8 +294,10 @@ func TestSaveCachedToken(t *testing.T) {
 
 		// Read back and verify existing fields preserved
 		data, _ := os.ReadFile(configPath)
-		var config map[string]interface{}
-		yaml.Unmarshal(data, &config)
+		var config map[string]any
+		if err := yaml.Unmarshal(data, &config); err != nil {
+			t.Fatal(err)
+		}
 
 		if config["server"] != "http://prod:8080/api" {
 			t.Errorf("server = %v, want preserved value", config["server"])
@@ -316,25 +310,43 @@ func TestSaveCachedToken(t *testing.T) {
 		}
 	})
 
-	t.Run("file has correct permissions", func(t *testing.T) {
-		tmpDir := t.TempDir()
-		configPath := filepath.Join(tmpDir, "config.yaml")
+}
 
-		mgr := &CachedTokenManager{
-			configPath:  configPath,
-			cachedToken: "token",
-			tokenExpiry: 123,
+func newTokenCacheHome(t *testing.T, withDefaultConfig bool) string {
+	t.Helper()
+	home := t.TempDir()
+	dir := filepath.Join(home, ".conductor-cli")
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if withDefaultConfig {
+		if err := os.WriteFile(filepath.Join(dir, "config.yaml"), []byte("server: http://x\n"), 0600); err != nil {
+			t.Fatal(err)
 		}
+	}
+	return home
+}
 
-		mgr.saveCachedToken()
+func TestSaveCachedTokenPermissions(t *testing.T) {
+	tmpDir := t.TempDir()
+	configPath := filepath.Join(tmpDir, "config.yaml")
 
-		info, err := os.Stat(configPath)
-		if err != nil {
-			t.Fatalf("Stat error: %v", err)
-		}
-		perm := info.Mode().Perm()
-		if perm != 0600 {
-			t.Errorf("file permissions = %o, want 0600", perm)
-		}
-	})
+	mgr := &CachedTokenManager{
+		configPath:  configPath,
+		cachedToken: "token",
+		tokenExpiry: 123,
+	}
+
+	if err := mgr.saveCachedToken(); err != nil {
+		t.Fatal(err)
+	}
+
+	info, err := os.Stat(configPath)
+	if err != nil {
+		t.Fatalf("Stat error: %v", err)
+	}
+	perm := info.Mode().Perm()
+	if perm != 0600 {
+		t.Errorf("file permissions = %o, want 0600", perm)
+	}
 }

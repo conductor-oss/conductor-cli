@@ -47,9 +47,15 @@ func setupTestConfig(t *testing.T, profileName string, configContent string) (co
 		cfgFile = oldCfgFile
 		viper.Reset()
 		// Clean up env vars that tests may have set
-		os.Unsetenv("CONDUCTOR_SERVER_URL")
-		os.Unsetenv("CONDUCTOR_AUTH_TOKEN")
-		os.Unsetenv("CONDUCTOR_PROFILE")
+		if err := os.Unsetenv("CONDUCTOR_SERVER_URL"); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Unsetenv("CONDUCTOR_AUTH_TOKEN"); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Unsetenv("CONDUCTOR_PROFILE"); err != nil {
+			t.Fatal(err)
+		}
 	}
 
 	return configDir, cleanup
@@ -58,7 +64,7 @@ func setupTestConfig(t *testing.T, profileName string, configContent string) (co
 // initConfigForTest replicates the config loading logic from initConfig()
 // but uses a provided configDir instead of ~/.conductor-cli, avoiding os.Exit
 // and os.Args dependencies.
-func initConfigForTest(configDir string, activeProfile string) {
+func initConfigForTest(t *testing.T, configDir string, activeProfile string) {
 	viper.Reset()
 	viper.AddConfigPath(configDir)
 	viper.SetConfigType("yaml")
@@ -74,14 +80,24 @@ func initConfigForTest(configDir string, activeProfile string) {
 	if activeProfile == "" {
 		viper.SetEnvPrefix("CONDUCTOR")
 		viper.AutomaticEnv()
-		viper.BindEnv("server", "CONDUCTOR_SERVER_URL")
-		viper.BindEnv("auth-key", "CONDUCTOR_AUTH_KEY")
-		viper.BindEnv("auth-secret", "CONDUCTOR_AUTH_SECRET")
-		viper.BindEnv("auth-token", "CONDUCTOR_AUTH_TOKEN")
-		viper.BindEnv("server-type", "CONDUCTOR_SERVER_TYPE")
+		if err := viper.BindEnv("server", "CONDUCTOR_SERVER_URL"); err != nil {
+			t.Fatal(err)
+		}
+		if err := viper.BindEnv("auth-key", "CONDUCTOR_AUTH_KEY"); err != nil {
+			t.Fatal(err)
+		}
+		if err := viper.BindEnv("auth-secret", "CONDUCTOR_AUTH_SECRET"); err != nil {
+			t.Fatal(err)
+		}
+		if err := viper.BindEnv("auth-token", "CONDUCTOR_AUTH_TOKEN"); err != nil {
+			t.Fatal(err)
+		}
+		if err := viper.BindEnv("server-type", "CONDUCTOR_SERVER_TYPE"); err != nil {
+			t.Fatal(err)
+		}
 	}
 
-	viper.ReadInConfig()
+	_ = viper.ReadInConfig() // A missing default config is allowed.
 }
 
 func TestProfileOverridesEnvVar(t *testing.T) {
@@ -92,10 +108,14 @@ auth-token: profile-token-123
 	defer cleanup()
 
 	// Set env vars that should be overridden by profile
-	os.Setenv("CONDUCTOR_SERVER_URL", "https://env-server.example.com/api")
-	os.Setenv("CONDUCTOR_AUTH_TOKEN", "env-token-456")
+	if err := os.Setenv("CONDUCTOR_SERVER_URL", "https://env-server.example.com/api"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Setenv("CONDUCTOR_AUTH_TOKEN", "env-token-456"); err != nil {
+		t.Fatal(err)
+	}
 
-	initConfigForTest(configDir, "prod")
+	initConfigForTest(t, configDir, "prod")
 
 	got := viper.GetString("server")
 	if got != "https://profile-server.example.com/api" {
@@ -112,13 +132,17 @@ func TestEnvVarUsedWithoutProfile(t *testing.T) {
 	configDir := t.TempDir() // no config file needed
 	defer func() {
 		viper.Reset()
-		os.Unsetenv("CONDUCTOR_SERVER_URL")
+		if err := os.Unsetenv("CONDUCTOR_SERVER_URL"); err != nil {
+			t.Fatal(err)
+		}
 	}()
 
 	// Set env var — should be used when no profile is active
-	os.Setenv("CONDUCTOR_SERVER_URL", "https://env-server.example.com/api")
+	if err := os.Setenv("CONDUCTOR_SERVER_URL", "https://env-server.example.com/api"); err != nil {
+		t.Fatal(err)
+	}
 
-	initConfigForTest(configDir, "")
+	initConfigForTest(t, configDir, "")
 
 	got := viper.GetString("server")
 	if got != "https://env-server.example.com/api" {
@@ -130,12 +154,16 @@ func TestEnvVarUsedWhenNoConfigFile(t *testing.T) {
 	configDir := t.TempDir() // empty dir, no config file
 	defer func() {
 		viper.Reset()
-		os.Unsetenv("CONDUCTOR_SERVER_URL")
+		if err := os.Unsetenv("CONDUCTOR_SERVER_URL"); err != nil {
+			t.Fatal(err)
+		}
 	}()
 
-	os.Setenv("CONDUCTOR_SERVER_URL", "https://env-server.example.com/api")
+	if err := os.Setenv("CONDUCTOR_SERVER_URL", "https://env-server.example.com/api"); err != nil {
+		t.Fatal(err)
+	}
 
-	initConfigForTest(configDir, "")
+	initConfigForTest(t, configDir, "")
 
 	got := viper.GetString("server")
 	if got != "https://env-server.example.com/api" {
@@ -151,10 +179,14 @@ auth-token: profile-token-123
 	defer cleanup()
 
 	// No env vars set — profile config should be used
-	os.Unsetenv("CONDUCTOR_SERVER_URL")
-	os.Unsetenv("CONDUCTOR_AUTH_TOKEN")
+	if err := os.Unsetenv("CONDUCTOR_SERVER_URL"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Unsetenv("CONDUCTOR_AUTH_TOKEN"); err != nil {
+		t.Fatal(err)
+	}
 
-	initConfigForTest(configDir, "staging")
+	initConfigForTest(t, configDir, "staging")
 
 	got := viper.GetString("server")
 	if got != "https://profile-server.example.com/api" {
@@ -178,10 +210,14 @@ server-type: Enterprise
 	defer cleanup()
 
 	// Set ALL env vars
-	os.Setenv("CONDUCTOR_SERVER_URL", "https://env-server.example.com/api")
-	os.Setenv("CONDUCTOR_AUTH_TOKEN", "env-token")
+	if err := os.Setenv("CONDUCTOR_SERVER_URL", "https://env-server.example.com/api"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Setenv("CONDUCTOR_AUTH_TOKEN", "env-token"); err != nil {
+		t.Fatal(err)
+	}
 
-	initConfigForTest(configDir, "prod")
+	initConfigForTest(t, configDir, "prod")
 
 	tests := []struct {
 		key  string
@@ -209,12 +245,16 @@ func TestConductorProfileEnvVarActivatesProfile(t *testing.T) {
 	defer cleanup()
 
 	// CONDUCTOR_PROFILE env var should activate the profile
-	os.Setenv("CONDUCTOR_PROFILE", "dev")
-	os.Setenv("CONDUCTOR_SERVER_URL", "https://env-server.example.com/api")
+	if err := os.Setenv("CONDUCTOR_PROFILE", "dev"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Setenv("CONDUCTOR_SERVER_URL", "https://env-server.example.com/api"); err != nil {
+		t.Fatal(err)
+	}
 
 	// Simulate: no --profile flag, but CONDUCTOR_PROFILE is set
 	activeProfile := os.Getenv("CONDUCTOR_PROFILE")
-	initConfigForTest(configDir, activeProfile)
+	initConfigForTest(t, configDir, activeProfile)
 
 	got := viper.GetString("server")
 	if got != "https://profile-server.example.com/api" {
@@ -226,14 +266,22 @@ func TestNoConfigLoadedWhenNoProfileNoEnv(t *testing.T) {
 	configDir := t.TempDir() // empty dir, no config file
 	defer func() {
 		viper.Reset()
-		os.Unsetenv("CONDUCTOR_SERVER_URL")
-		os.Unsetenv("CONDUCTOR_AUTH_TOKEN")
+		if err := os.Unsetenv("CONDUCTOR_SERVER_URL"); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Unsetenv("CONDUCTOR_AUTH_TOKEN"); err != nil {
+			t.Fatal(err)
+		}
 	}()
 
-	os.Unsetenv("CONDUCTOR_SERVER_URL")
-	os.Unsetenv("CONDUCTOR_AUTH_TOKEN")
+	if err := os.Unsetenv("CONDUCTOR_SERVER_URL"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Unsetenv("CONDUCTOR_AUTH_TOKEN"); err != nil {
+		t.Fatal(err)
+	}
 
-	initConfigForTest(configDir, "")
+	initConfigForTest(t, configDir, "")
 
 	got := viper.GetString("server")
 	if got != "" {

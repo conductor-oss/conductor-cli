@@ -36,14 +36,14 @@ func TestToTaskResultPreservesFlavourShapes(t *testing.T) {
 			// worker js: reports the polled task's own worker id, and a failure carries
 			// the message under an "error" output key with no ReasonForIncompletion.
 			name:   "js failure shape",
-			result: Result{Status: StatusFailed, Output: map[string]interface{}{"error": "script blew up"}},
+			result: Result{Status: StatusFailed, Output: map[string]any{"error": "script blew up"}},
 			opts:   RunnerOptions{UseTaskWorkerID: true},
 			want: model.TaskResult{
 				TaskId:             "t1",
 				WorkflowInstanceId: "wf1",
 				WorkerId:           "worker-from-task",
 				Status:             model.FailedTask,
-				OutputData:         map[string]interface{}{"error": "script blew up"},
+				OutputData:         map[string]any{"error": "script blew up"},
 			},
 		},
 		{
@@ -64,14 +64,14 @@ func TestToTaskResultPreservesFlavourShapes(t *testing.T) {
 		{
 			// skill tools: constant worker id, output wrapped under "result".
 			name:   "skill success shape",
-			result: Result{Status: StatusCompleted, Output: map[string]interface{}{"result": "Hello\n"}},
+			result: Result{Status: StatusCompleted, Output: map[string]any{"result": "Hello\n"}},
 			opts:   RunnerOptions{WorkerID: "conductor-cli"},
 			want: model.TaskResult{
 				TaskId:             "t1",
 				WorkflowInstanceId: "wf1",
 				WorkerId:           "conductor-cli",
 				Status:             model.CompletedTask,
-				OutputData:         map[string]interface{}{"result": "Hello\n"},
+				OutputData:         map[string]any{"result": "Hello\n"},
 			},
 		},
 		{
@@ -132,7 +132,7 @@ func TestTaskFromModelCarriesFullTaskAsRaw(t *testing.T) {
 		WorkflowInstanceId: "wf1",
 		TaskType:           "greet",
 		WorkerId:           "w1",
-		InputData:          map[string]interface{}{"name": "Miguel"},
+		InputData:          map[string]any{"name": "Miguel"},
 	})
 
 	if polled.Err != nil {
@@ -147,7 +147,7 @@ func TestTaskFromModelCarriesFullTaskAsRaw(t *testing.T) {
 
 	// Raw must be the whole task, since goja exposes it as $.task and stdio writes it to
 	// the child's stdin. Both would break if it were only inputData.
-	var raw map[string]interface{}
+	var raw map[string]any
 	if err := json.Unmarshal(polled.Task.Raw, &raw); err != nil {
 		t.Fatalf("Raw is not valid JSON: %v", err)
 	}

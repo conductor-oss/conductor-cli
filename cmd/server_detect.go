@@ -15,6 +15,8 @@ package cmd
 
 import (
 	"bufio"
+	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
@@ -50,17 +52,22 @@ func detectOrPromptServer() (string, error) {
 		return promptAndStartServer()
 	}
 
-	return "", fmt.Errorf("no Conductor server configured.\nSet CONDUCTOR_SERVER_URL, use --profile, or run 'conductor server start' first")
+	return "", errors.New("no Conductor server configured.\nSet CONDUCTOR_SERVER_URL, use --profile, or run 'conductor server start' first")
 }
 
 // checkLocalServer performs a quick health check against localhost on the given port.
 func checkLocalServer(port int) bool {
 	client := &http.Client{Timeout: 2 * time.Second}
-	resp, err := client.Get(fmt.Sprintf("http://localhost:%d/health", port))
+	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, fmt.Sprintf("http://localhost:%d/health", port), nil)
 	if err != nil {
 		return false
 	}
-	resp.Body.Close()
+	req.Header.Set("User-Agent", userAgent())
+	resp, err := client.Do(req)
+	if err != nil {
+		return false
+	}
+	_ = resp.Body.Close()
 	return resp.StatusCode == http.StatusOK
 }
 
@@ -78,12 +85,12 @@ func readServerPort() int {
 // and starts one if they agree.
 func promptAndStartServer() (string, error) {
 	reader := bufio.NewReader(os.Stdin)
-	fmt.Fprintf(os.Stdout, "No Conductor server configured. Start a local server? [Y/n]: ")
+	_, _ = fmt.Fprintf(os.Stdout, "No Conductor server configured. Start a local server? [Y/n]: ")
 	input, _ := reader.ReadString('\n')
 	input = strings.TrimSpace(strings.ToLower(input))
 
 	if input != "" && input != "y" && input != "yes" {
-		return "", fmt.Errorf("no Conductor server configured.\nSet CONDUCTOR_SERVER_URL, use --profile, or run 'conductor server start' first")
+		return "", errors.New("no Conductor server configured.\nSet CONDUCTOR_SERVER_URL, use --profile, or run 'conductor server start' first")
 	}
 
 	port := defaultPort

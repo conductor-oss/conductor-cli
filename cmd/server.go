@@ -11,12 +11,12 @@
  * specific language governing permissions and limitations under the License.
  */
 
-
 package cmd
 
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -39,9 +39,6 @@ const (
 	// carries a subset of the server repo's tags, so not every tag resolves here.
 	ossJarURLTemplate = "https://conductor-server.s3.us-east-2.amazonaws.com/conductor-server-%s.jar"
 
-	// Orkes Conductor server download URL template (TBD)
-	orkesJarURLTemplate = "" // TODO: Will be provided later
-
 	jarFileName = "conductor-server.jar"
 	pidFileName = "conductor.pid"
 	logFileName = "conductor.log"
@@ -53,9 +50,9 @@ const (
 	defaultPort = 8080
 
 	// Server update check constants
-	serverStateFile        = "server-state.json"
-	serverCheckInterval    = 24 * time.Hour
-	serverCheckTimeout     = 3 * time.Second
+	serverStateFile     = "server-state.json"
+	serverCheckInterval = 24 * time.Hour
+	serverCheckTimeout  = 3 * time.Second
 )
 
 // Server type constants
@@ -175,6 +172,7 @@ func loadServerState() *ServerUpdateState {
 		return &ServerUpdateState{}
 	}
 
+	// #nosec G304 -- The CLI reads a file selected by the local user.
 	data, err := os.ReadFile(statePath)
 	if err != nil {
 		return &ServerUpdateState{}
@@ -195,7 +193,7 @@ func (s *ServerUpdateState) save() error {
 		return err
 	}
 
-	if err := os.MkdirAll(serverDir, 0755); err != nil {
+	if err = os.MkdirAll(serverDir, 0700); err != nil {
 		return err
 	}
 
@@ -209,7 +207,7 @@ func (s *ServerUpdateState) save() error {
 		return err
 	}
 
-	return os.WriteFile(statePath, data, 0644)
+	return os.WriteFile(statePath, data, 0600)
 }
 
 // getRemoteETag performs an HTTP HEAD request to get the ETag of the remote JAR
@@ -217,7 +215,7 @@ func getRemoteETag(jarURL string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), serverCheckTimeout)
 	defer cancel()
 
-	req, err := http.NewRequestWithContext(ctx, "HEAD", jarURL, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodHead, jarURL, nil)
 	if err != nil {
 		return "", err
 	}
@@ -226,7 +224,7 @@ func getRemoteETag(jarURL string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode != http.StatusOK {
 		return "", fmt.Errorf("HEAD request returned status %d", resp.StatusCode)
@@ -337,8 +335,8 @@ func getJarDownloadURL(serverType, version string) (string, error) {
 	case serverTypeOSS:
 		return fmt.Sprintf(ossJarURLTemplate, version), nil
 	case serverTypeOrkes:
-		// TODO: Update orkesJarURLTemplate when URL is provided
-		return "", fmt.Errorf("Orkes Conductor server download is not yet available. Please use --oss flag for now")
+		// TODO: Add an Orkes download URL when available.
+		return "", errors.New("orkes Conductor server download is not yet available. Please use --oss flag for now")
 	default:
 		return "", fmt.Errorf("unknown server type: %s", serverType)
 	}
@@ -346,10 +344,12 @@ func getJarDownloadURL(serverType, version string) (string, error) {
 
 // checkJavaVersion checks if Java is installed and returns the major version
 func checkJavaVersion() (int, error) {
-	cmd := exec.Command("java", "-version")
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "java", "-version")
 	output, err := cmd.CombinedOutput()
 	if err != nil {
-		return 0, fmt.Errorf("Java is not installed or not in PATH.\n\nPlease install Java 21 or higher:\n  - macOS: brew install openjdk@21\n  - Ubuntu/Debian: sudo apt install openjdk-21-jdk\n  - Windows: Download from https://adoptium.net/\n\nAfter installation, ensure 'java' is in your PATH")
+		return 0, errors.New("java is not installed or not in PATH.\n\nPlease install Java 21 or higher:\n  - macOS: brew install openjdk@21\n  - Ubuntu/Debian: sudo apt install openjdk-21-jdk\n  - Windows: Download from https://adoptium.net/\n\nAfter installation, ensure 'java' is in your PATH")
 	}
 
 	// Parse Java version from output
@@ -388,26 +388,27 @@ func downloadJar(jarPath, jarURL string) error {
 
 	// Create server directory
 	serverDir := filepath.Dir(jarPath)
-	if err := os.MkdirAll(serverDir, 0755); err != nil {
+	if err := os.MkdirAll(serverDir, 0700); err != nil {
 		return fmt.Errorf("failed to create server directory: %w", err)
 	}
 
 	// Create temporary file for download
 	tmpPath := jarPath + ".tmp"
+	// #nosec G304 -- The CLI reads a file selected by the local user.
 	tmpFile, err := os.Create(tmpPath)
 	if err != nil {
 		return fmt.Errorf("failed to create temporary file: %w", err)
 	}
 	defer func() {
-		tmpFile.Close()
-		os.Remove(tmpPath) // Clean up temp file on error
+		_ = tmpFile.Close()
+		_ = os.Remove(tmpPath) // Clean up temp file on error
 	}()
 
 	// Create HTTP request with timeout
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	defer cancel()
 
-	req, err := http.NewRequestWithContext(ctx, "GET", jarURL, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, jarURL, nil)
 	if err != nil {
 		return fmt.Errorf("failed to create request: %w", err)
 	}
@@ -423,7 +424,7 @@ func downloadJar(jarPath, jarURL string) error {
 	if err != nil {
 		return fmt.Errorf("failed to download: %w", err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode != http.StatusOK {
 		return fmt.Errorf("download failed with status: %s", resp.Status)
@@ -441,7 +442,9 @@ func downloadJar(jarPath, jarURL string) error {
 	bar.Finish()
 
 	// Close temp file before rename
-	tmpFile.Close()
+	if err := tmpFile.Close(); err != nil {
+		return fmt.Errorf("close downloaded JAR: %w", err)
+	}
 
 	// Rename temp file to final path
 	if err := os.Rename(tmpPath, jarPath); err != nil {
@@ -459,6 +462,7 @@ func readPid() (int, error) {
 		return 0, err
 	}
 
+	// #nosec G304 -- The CLI reads a file selected by the local user.
 	data, err := os.ReadFile(pidPath)
 	if err != nil {
 		if os.IsNotExist(err) {
@@ -482,7 +486,7 @@ func writePid(pid int) error {
 		return err
 	}
 
-	return os.WriteFile(pidPath, []byte(strconv.Itoa(pid)), 0644)
+	return os.WriteFile(pidPath, []byte(strconv.Itoa(pid)), 0600)
 }
 
 // removePid removes the pid file
@@ -517,13 +521,20 @@ func isProcessRunning(pid int) bool {
 
 // waitForServer waits for the server to become ready
 func waitForServer(port int, timeout time.Duration) error {
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	defer cancel()
 	deadline := time.Now().Add(timeout)
 	url := fmt.Sprintf("http://localhost:%d/health", port)
 
 	for time.Now().Before(deadline) {
-		resp, err := http.Get(url)
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+		if err != nil {
+			return err
+		}
+		req.Header.Set("User-Agent", userAgent())
+		resp, err := http.DefaultClient.Do(req)
 		if err == nil {
-			resp.Body.Close()
+			_ = resp.Body.Close()
 			if resp.StatusCode == http.StatusOK {
 				return nil
 			}
@@ -541,7 +552,7 @@ func determineServerType(cmd *cobra.Command) (string, error) {
 
 	// Check for mutual exclusivity
 	if useOSS && useOrkes {
-		return "", fmt.Errorf("cannot use both --oss and --orkes flags. Please choose one")
+		return "", errors.New("cannot use both --oss and --orkes flags. Please choose one")
 	}
 
 	// Default to OSS if neither is specified
@@ -556,6 +567,7 @@ func determineServerType(cmd *cobra.Command) (string, error) {
 	return serverTypeOSS, nil
 }
 
+//nolint:gocyclo // Download, foreground/background process ownership, and readiness need a separate refactor.
 func startServer(cmd *cobra.Command, args []string) error {
 	port, _ := cmd.Flags().GetInt("port")
 	foreground, _ := cmd.Flags().GetBool("foreground")
@@ -570,7 +582,7 @@ func startServer(cmd *cobra.Command, args []string) error {
 	// Check if already running
 	pid, _ := readPid()
 	if isProcessRunning(pid) {
-		return fmt.Errorf("Conductor server is already running (PID: %d)\nUse 'conductor server stop' to stop it first", pid)
+		return fmt.Errorf("conductor server is already running (PID: %d)\nUse 'conductor server stop' to stop it first", pid)
 	}
 
 	// Check Java version
@@ -581,7 +593,7 @@ func startServer(cmd *cobra.Command, args []string) error {
 	}
 
 	if javaVersion < minJavaVersion {
-		return fmt.Errorf("Java %d is installed, but Java %d or higher is required.\n\nPlease upgrade your Java installation:\n  - macOS: brew install openjdk@21\n  - Ubuntu/Debian: sudo apt install openjdk-21-jdk\n  - Windows: Download from https://adoptium.net/\n\nIf you already have Java 21+ installed but it is not in PATH (common on macOS after Homebrew install):\n  export JAVA_HOME=$(brew --prefix openjdk@21)\n  export PATH=\"$JAVA_HOME/bin:$PATH\"", javaVersion, minJavaVersion)
+		return fmt.Errorf("java %d is installed, but Java %d or higher is required.\n\nPlease upgrade your Java installation:\n  - macOS: brew install openjdk@21\n  - Ubuntu/Debian: sudo apt install openjdk-21-jdk\n  - Windows: Download from https://adoptium.net/\n\nIf you already have Java 21+ installed but it is not in PATH (common on macOS after Homebrew install):\n  export JAVA_HOME=$(brew --prefix openjdk@21)\n  export PATH=\"$JAVA_HOME/bin:$PATH\"", javaVersion, minJavaVersion)
 	}
 
 	fmt.Printf("Java %d detected\n", javaVersion)
@@ -598,10 +610,10 @@ func startServer(cmd *cobra.Command, args []string) error {
 		return err
 	}
 
-	if _, err := os.Stat(jarPath); os.IsNotExist(err) {
+	if _, err = os.Stat(jarPath); os.IsNotExist(err) {
 		fmt.Println("First run: downloading the Conductor server JAR (~600 MB). This may take a few minutes.")
 		fmt.Println("Tip: for a faster start, use Docker instead: docker run -p 8080:8080 conductoross/conductor:latest")
-		if err := downloadJar(jarPath, jarURL); err != nil {
+		if err = downloadJar(jarPath, jarURL); err != nil {
 			return fmt.Errorf("failed to download server: %w", err)
 		}
 		// Save the ETag for future update checks
@@ -647,7 +659,8 @@ func startServer(cmd *cobra.Command, args []string) error {
 		fmt.Println("Press Ctrl+C to stop")
 		fmt.Println()
 
-		javaCmd := exec.Command("java", javaArgs...)
+		// #nosec G204 -- The CLI intentionally runs the locally configured program and arguments.
+		javaCmd := exec.CommandContext(cmd.Context(), "java", javaArgs...)
 		javaCmd.Stdout = os.Stdout
 		javaCmd.Stderr = os.Stderr
 		javaCmd.Stdin = os.Stdin
@@ -660,31 +673,34 @@ func startServer(cmd *cobra.Command, args []string) error {
 
 	// Ensure server directory exists for log file
 	serverDir, _ := getServerDir()
-	if err := os.MkdirAll(serverDir, 0755); err != nil {
+	if err = os.MkdirAll(serverDir, 0700); err != nil {
 		return fmt.Errorf("failed to create server directory: %w", err)
 	}
 
 	// Open log file
-	logFile, err := os.OpenFile(logPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0644)
+	// #nosec G304 -- The CLI reads a file selected by the local user.
+	logFile, err := os.OpenFile(logPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0600)
 	if err != nil {
 		return fmt.Errorf("failed to create log file: %w", err)
 	}
 
+	// #nosec G204 -- The CLI intentionally runs the locally configured program and arguments.
+	//nolint:noctx // Background servers must survive the CLI command context.
 	javaCmd := exec.Command("java", javaArgs...)
 	javaCmd.Stdout = logFile
 	javaCmd.Stderr = logFile
 
 	// Start the process
 	if err := javaCmd.Start(); err != nil {
-		logFile.Close()
+		_ = logFile.Close()
 		return fmt.Errorf("failed to start server: %w", err)
 	}
 
 	// Save PID
 	if err := writePid(javaCmd.Process.Pid); err != nil {
 		// Try to kill the process if we can't save PID
-		javaCmd.Process.Kill()
-		logFile.Close()
+		_ = javaCmd.Process.Kill()
+		_ = logFile.Close()
 		return fmt.Errorf("failed to save PID: %w", err)
 	}
 
@@ -711,8 +727,8 @@ func startServer(cmd *cobra.Command, args []string) error {
 
 	// Detach the process (don't wait for it)
 	go func() {
-		javaCmd.Wait()
-		logFile.Close()
+		_ = javaCmd.Wait()
+		_ = logFile.Close()
 	}()
 
 	return nil
@@ -731,8 +747,7 @@ func stopServer(cmd *cobra.Command, args []string) error {
 
 	if !isProcessRunning(pid) {
 		fmt.Printf("Server process (PID: %d) is not running. Cleaning up...\n", pid)
-		removePid()
-		return nil
+		return removePid()
 	}
 
 	fmt.Printf("Stopping Conductor server (PID: %d)...\n", pid)
@@ -760,13 +775,11 @@ func stopServer(cmd *cobra.Command, args []string) error {
 	case <-time.After(10 * time.Second):
 		// Force kill if graceful shutdown times out
 		fmt.Println("Graceful shutdown timed out, forcing...")
-		process.Kill()
+		_ = process.Kill()
 	}
 
 	// Clean up PID file
-	removePid()
-
-	return nil
+	return removePid()
 }
 
 func statusServer(cmd *cobra.Command, args []string) error {
@@ -779,7 +792,7 @@ func statusServer(cmd *cobra.Command, args []string) error {
 		fmt.Println("Conductor server is not running")
 		if pid != 0 {
 			// Clean up stale PID file
-			removePid()
+			return removePid()
 		}
 		return nil
 	}
@@ -793,9 +806,14 @@ func statusServer(cmd *cobra.Command, args []string) error {
 	}
 
 	// Try to get server health
-	resp, err := http.Get(fmt.Sprintf("http://localhost:%d/health", port))
+	req, err := http.NewRequestWithContext(cmd.Context(), http.MethodGet, fmt.Sprintf("http://localhost:%d/health", port), nil)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("User-Agent", userAgent())
+	resp, err := (&http.Client{Timeout: 2 * time.Second}).Do(req)
 	if err == nil {
-		defer resp.Body.Close()
+		defer func() { _ = resp.Body.Close() }()
 		if resp.StatusCode == http.StatusOK {
 			fmt.Println("Status: healthy")
 			fmt.Printf("  API: http://localhost:%d/api\n", port)
@@ -829,19 +847,21 @@ func logsServer(cmd *cobra.Command, args []string) error {
 	}
 
 	if _, err := os.Stat(logPath); os.IsNotExist(err) {
-		return fmt.Errorf("no log file found. Has the server been started?")
+		return errors.New("no log file found. Has the server been started?")
 	}
 
 	if follow {
 		// Use tail -f for following logs
-		tailCmd := exec.Command("tail", "-f", "-n", strconv.Itoa(lines), logPath)
+		// #nosec G204 -- The CLI intentionally runs the locally configured program and arguments.
+		tailCmd := exec.CommandContext(cmd.Context(), "tail", "-f", "-n", strconv.Itoa(lines), logPath)
 		tailCmd.Stdout = os.Stdout
 		tailCmd.Stderr = os.Stderr
 		return tailCmd.Run()
 	}
 
 	// Read and print last N lines
-	tailCmd := exec.Command("tail", "-n", strconv.Itoa(lines), logPath)
+	// #nosec G204 -- The CLI intentionally runs the locally configured program and arguments.
+	tailCmd := exec.CommandContext(cmd.Context(), "tail", "-n", strconv.Itoa(lines), logPath)
 	tailCmd.Stdout = os.Stdout
 	tailCmd.Stderr = os.Stderr
 	return tailCmd.Run()
@@ -859,7 +879,7 @@ func updateServer(cmd *cobra.Command, args []string) error {
 	// Check if server is running
 	pid, _ := readPid()
 	if isProcessRunning(pid) {
-		return fmt.Errorf("Conductor server is currently running (PID: %d)\nPlease stop it first with 'conductor server stop' before updating", pid)
+		return fmt.Errorf("conductor server is currently running (PID: %d)\nPlease stop it first with 'conductor server stop' before updating", pid)
 	}
 
 	// Get JAR URL and path
@@ -874,15 +894,15 @@ func updateServer(cmd *cobra.Command, args []string) error {
 	}
 
 	// Remove existing JAR if present
-	if _, err := os.Stat(jarPath); err == nil {
+	if _, err = os.Stat(jarPath); err == nil {
 		fmt.Println("Removing cached server JAR...")
-		if err := os.Remove(jarPath); err != nil {
+		if err = os.Remove(jarPath); err != nil {
 			return fmt.Errorf("failed to remove existing JAR: %w", err)
 		}
 	}
 
 	// Download fresh JAR
-	if err := downloadJar(jarPath, jarURL); err != nil {
+	if err = downloadJar(jarPath, jarURL); err != nil {
 		return fmt.Errorf("failed to download server: %w", err)
 	}
 
@@ -919,11 +939,13 @@ func saveServerPort(port int) {
 
 // startLocalServer starts a local OSS Conductor server in background mode on the given port.
 // This is a reusable version of the start logic for auto-detection flows.
+//
+//nolint:gocyclo // Download, background process ownership, and readiness need a separate refactor.
 func startLocalServer(port int) error {
 	// Check if already running
 	pid, _ := readPid()
 	if isProcessRunning(pid) {
-		return fmt.Errorf("Conductor server is already running (PID: %d)", pid)
+		return fmt.Errorf("conductor server is already running (PID: %d)", pid)
 	}
 
 	// Check Java version
@@ -934,7 +956,7 @@ func startLocalServer(port int) error {
 	}
 
 	if javaVersion < minJavaVersion {
-		return fmt.Errorf("Java %d is installed, but Java %d or higher is required.\n\nPlease upgrade your Java installation:\n  - macOS: brew install openjdk@21\n  - Ubuntu/Debian: sudo apt install openjdk-21-jdk\n  - Windows: Download from https://adoptium.net/\n\nIf you already have Java 21+ installed but it is not in PATH (common on macOS after Homebrew install):\n  export JAVA_HOME=$(brew --prefix openjdk@21)\n  export PATH=\"$JAVA_HOME/bin:$PATH\"", javaVersion, minJavaVersion)
+		return fmt.Errorf("java %d is installed, but Java %d or higher is required.\n\nPlease upgrade your Java installation:\n  - macOS: brew install openjdk@21\n  - Ubuntu/Debian: sudo apt install openjdk-21-jdk\n  - Windows: Download from https://adoptium.net/\n\nIf you already have Java 21+ installed but it is not in PATH (common on macOS after Homebrew install):\n  export JAVA_HOME=$(brew --prefix openjdk@21)\n  export PATH=\"$JAVA_HOME/bin:$PATH\"", javaVersion, minJavaVersion)
 	}
 
 	fmt.Printf("Java %d detected\n", javaVersion)
@@ -954,8 +976,8 @@ func startLocalServer(port int) error {
 		return err
 	}
 
-	if _, err := os.Stat(jarPath); os.IsNotExist(err) {
-		if err := downloadJar(jarPath, jarURL); err != nil {
+	if _, err = os.Stat(jarPath); os.IsNotExist(err) {
+		if err = downloadJar(jarPath, jarURL); err != nil {
 			return fmt.Errorf("failed to download server: %w", err)
 		}
 		saveServerETag(sType, version)
@@ -987,28 +1009,31 @@ func startLocalServer(port int) error {
 
 	// Ensure server directory exists for log file
 	serverDir, _ := getServerDir()
-	if err := os.MkdirAll(serverDir, 0755); err != nil {
+	if err = os.MkdirAll(serverDir, 0700); err != nil {
 		return fmt.Errorf("failed to create server directory: %w", err)
 	}
 
 	// Open log file
-	logFile, err := os.OpenFile(logPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0644)
+	// #nosec G304 -- The CLI reads a file selected by the local user.
+	logFile, err := os.OpenFile(logPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0600)
 	if err != nil {
 		return fmt.Errorf("failed to create log file: %w", err)
 	}
 
+	// #nosec G204 -- The CLI intentionally runs the locally configured program and arguments.
+	//nolint:noctx // Background servers must survive the CLI command context.
 	javaCmd := exec.Command("java", javaArgs...)
 	javaCmd.Stdout = logFile
 	javaCmd.Stderr = logFile
 
 	if err := javaCmd.Start(); err != nil {
-		logFile.Close()
+		_ = logFile.Close()
 		return fmt.Errorf("failed to start server: %w", err)
 	}
 
 	if err := writePid(javaCmd.Process.Pid); err != nil {
-		javaCmd.Process.Kill()
-		logFile.Close()
+		_ = javaCmd.Process.Kill()
+		_ = logFile.Close()
 		return fmt.Errorf("failed to save PID: %w", err)
 	}
 
@@ -1031,8 +1056,8 @@ func startLocalServer(port int) error {
 
 	// Detach the process
 	go func() {
-		javaCmd.Wait()
-		logFile.Close()
+		_ = javaCmd.Wait()
+		_ = logFile.Close()
 	}()
 
 	return nil

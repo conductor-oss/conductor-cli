@@ -16,6 +16,7 @@ package cmd
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -144,18 +145,19 @@ type WorkerMetadata struct {
 
 func runJsWorker(cmd *cobra.Command, args []string) error {
 	if len(args) == 0 {
-		return fmt.Errorf("JavaScript file path is required")
+		return errors.New("JavaScript file path is required")
 	}
 
 	jsFile := args[0]
 	taskType, _ := cmd.Flags().GetString("type")
 	if taskType == "" {
-		return fmt.Errorf("--type flag is required")
+		return errors.New("--type flag is required")
 	}
 
+	// #nosec G304 -- The CLI reads a file selected by the local user.
 	scriptContent, err := os.ReadFile(jsFile)
 	if err != nil {
-		return fmt.Errorf("error reading JavaScript file: %v", err)
+		return fmt.Errorf("error reading JavaScript file: %w", err)
 	}
 
 	pollOpts, _ := workerPollFlags(cmd)
@@ -186,7 +188,7 @@ func execWorker(cmd *cobra.Command, args []string) error {
 
 	taskType, _ := cmd.Flags().GetString("type")
 	if taskType == "" {
-		return fmt.Errorf("--type flag is required")
+		return errors.New("--type flag is required")
 	}
 
 	workerCmd := args[0]
@@ -275,7 +277,7 @@ func workerChildEnv() []string {
 	if serverUrl := viper.GetString("server"); serverUrl != "" {
 		serverUrl = strings.TrimSuffix(serverUrl, "/")
 		if !strings.HasSuffix(serverUrl, "/api") {
-			serverUrl = serverUrl + "/api"
+			serverUrl += "/api"
 		}
 		env = append(env, "CONDUCTOR_SERVER_URL="+serverUrl)
 	}
@@ -294,7 +296,7 @@ func workerChildEnv() []string {
 
 func listRemoteWorkers(cmd *cobra.Command, args []string) error {
 	if !isEnterpriseServer() {
-		return fmt.Errorf("Not supported in OSS Conductor")
+		return errors.New("not supported in OSS Conductor")
 	}
 
 	namespace, _ := cmd.Flags().GetString("namespace")
@@ -302,37 +304,31 @@ func listRemoteWorkers(cmd *cobra.Command, args []string) error {
 		namespace = "default"
 	}
 
-	serverUrl := viper.GetString("server")
-	if serverUrl == "" {
-		serverUrl = "http://localhost:8080/api"
-	}
-	serverUrl = strings.TrimSuffix(serverUrl, "/")
-	if !strings.HasSuffix(serverUrl, "/api") {
-		serverUrl = serverUrl + "/api"
-	}
+	serverUrl := workerRegistryURL()
 
 	apiUrl := fmt.Sprintf("%s/worker-code?namespace=%s", serverUrl, namespace)
 
-	req, err := http.NewRequest("GET", apiUrl, nil)
+	req, err := http.NewRequestWithContext(cmd.Context(), http.MethodGet, apiUrl, nil)
 	if err != nil {
 		return fmt.Errorf("failed to create request: %w", err)
 	}
 
-	if err := addWorkerAuthHeaders(req); err != nil {
+	if err = addWorkerAuthHeaders(req); err != nil {
 		return fmt.Errorf("failed to add auth headers: %w", err)
 	}
 
+	req.Header.Set("User-Agent", userAgent())
 	client := &http.Client{Timeout: 30 * time.Second}
 	resp, err := client.Do(req)
 	if err != nil {
 		return fmt.Errorf("failed to connect to registry: %w", err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
-	if resp.StatusCode == 401 {
-		return fmt.Errorf("authentication failed (401 Unauthorized) - verify your credentials")
+	if resp.StatusCode == http.StatusUnauthorized {
+		return errors.New("authentication failed (401 Unauthorized) - verify your credentials")
 	}
-	if resp.StatusCode != 200 {
+	if resp.StatusCode != http.StatusOK {
 		body, _ := io.ReadAll(resp.Body)
 		return fmt.Errorf("failed to list workers: HTTP %d - %s", resp.StatusCode, string(body))
 	}
@@ -369,12 +365,12 @@ func listRemoteWorkers(cmd *cobra.Command, args []string) error {
 
 func runRemoteWorker(cmd *cobra.Command, args []string) error {
 	if !isEnterpriseServer() {
-		return fmt.Errorf("Not supported in OSS Conductor")
+		return errors.New("not supported in OSS Conductor")
 	}
 
 	taskType, _ := cmd.Flags().GetString("type")
 	if taskType == "" {
-		return fmt.Errorf("--type flag is required")
+		return errors.New("--type flag is required")
 	}
 
 	refresh, _ := cmd.Flags().GetBool("refresh")
@@ -405,51 +401,39 @@ func getRemoteWorker(taskName string, refresh bool) (string, string, error) {
 	cacheDir := filepath.Join(homeDir, ".conductor-cli", "workers", taskName)
 	metadataFile := filepath.Join(cacheDir, ".metadata.json")
 
-	if !refresh {
-		if metadata, err := loadMetadata(metadataFile); err == nil {
-			workerFile := getWorkerFile(cacheDir, metadata.Language)
-			if fileExists(workerFile) {
-				log.Infof("Using cached worker '%s' (version %d)", taskName, metadata.Version)
-				return workerFile, metadata.Language, nil
-			}
-		}
+	if workerFile, language := cachedWorker(cacheDir, metadataFile, taskName, refresh); workerFile != "" {
+		return workerFile, language, nil
 	}
 
 	log.Infof("Downloading worker '%s' from registry...", taskName)
 
-	serverUrl := viper.GetString("server")
-	if serverUrl == "" {
-		serverUrl = "http://localhost:8080/api"
-	}
-	serverUrl = strings.TrimSuffix(serverUrl, "/")
-	if !strings.HasSuffix(serverUrl, "/api") {
-		serverUrl = serverUrl + "/api"
-	}
+	serverUrl := workerRegistryURL()
 	apiUrl := fmt.Sprintf("%s/worker-code/by-name/%s", serverUrl, taskName)
 
-	req, err := http.NewRequest("GET", apiUrl, nil)
+	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, apiUrl, nil)
 	if err != nil {
 		return "", "", fmt.Errorf("failed to create request: %w", err)
 	}
 
-	if err := addWorkerAuthHeaders(req); err != nil {
+	if err = addWorkerAuthHeaders(req); err != nil {
 		return "", "", fmt.Errorf("failed to add auth headers: %w", err)
 	}
 
+	req.Header.Set("User-Agent", userAgent())
 	client := &http.Client{Timeout: 30 * time.Second}
 	resp, err := client.Do(req)
 	if err != nil {
 		return "", "", fmt.Errorf("failed to connect to registry: %w", err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
-	if resp.StatusCode == 404 {
+	if resp.StatusCode == http.StatusNotFound {
 		return "", "", fmt.Errorf("worker '%s' not found in registry", taskName)
 	}
-	if resp.StatusCode == 401 {
-		return "", "", fmt.Errorf("authentication failed (401 Unauthorized) - verify your credentials")
+	if resp.StatusCode == http.StatusUnauthorized {
+		return "", "", errors.New("authentication failed (401 Unauthorized) - verify your credentials")
 	}
-	if resp.StatusCode != 200 {
+	if resp.StatusCode != http.StatusOK {
 		body, _ := io.ReadAll(resp.Body)
 		return "", "", fmt.Errorf("failed to download worker: HTTP %d - %s", resp.StatusCode, string(body))
 	}
@@ -477,19 +461,13 @@ func getRemoteWorker(taskName string, refresh bool) (string, string, error) {
 		UpdatedAt:    response.UpdatedAt,
 	}
 	metadataJson, _ := json.MarshalIndent(metadata, "", "  ")
-	os.WriteFile(metadataFile, metadataJson, 0600)
+	if err := os.WriteFile(metadataFile, metadataJson, 0600); err != nil {
+		return "", "", fmt.Errorf("failed to save worker metadata: %w", err)
+	}
 
 	log.Infof("Worker downloaded successfully (version %d)", response.Version)
 
-	if response.Language == "PYTHON" {
-		log.Infof("Setting up Python environment and installing dependencies...")
-		if err := setupPythonEnvironment(cacheDir, response.Dependencies); err != nil {
-			log.Warnf("Failed to set up Python environment: %v", err)
-			log.Warnf("You may need to manually install Python dependencies")
-		} else {
-			log.Infof("Python environment ready")
-		}
-	}
+	prepareWorkerEnvironment(cacheDir, response)
 
 	return workerFile, response.Language, nil
 }
@@ -529,12 +507,13 @@ func exchangeKeySecretForToken(key, secret string) (string, error) {
 
 	serverUrl = strings.TrimSuffix(serverUrl, "/")
 	if !strings.HasSuffix(serverUrl, "/api") {
-		serverUrl = serverUrl + "/api"
+		serverUrl += "/api"
 	}
 
-	httpSettings := settings.NewHttpSettings(serverUrl)
+	httpSettings := newConductorHTTPSettings(serverUrl)
 	authSettings := settings.NewAuthenticationSettings(key, secret)
 
+	//nolint:bodyclose // The Conductor SDK consumes and closes the response body.
 	tokenResponse, _, err := authentication.GetToken(*authSettings, httpSettings, &http.Client{Timeout: 30 * time.Second})
 	if err != nil {
 		return "", fmt.Errorf("authentication failed: %w", err)
@@ -558,6 +537,7 @@ func getWorkerFile(cacheDir, language string) string {
 }
 
 func loadMetadata(metadataFile string) (*WorkerMetadata, error) {
+	// #nosec G304 -- The CLI reads a file selected by the local user.
 	data, err := os.ReadFile(metadataFile)
 	if err != nil {
 		return nil, err
@@ -577,9 +557,10 @@ func fileExists(path string) bool {
 }
 
 func executeJsWorkerFromFile(cmd *cobra.Command, workerFile, taskType string) error {
+	// #nosec G304 -- The CLI reads a file selected by the local user.
 	scriptContent, err := os.ReadFile(workerFile)
 	if err != nil {
-		return fmt.Errorf("error reading worker file: %v", err)
+		return fmt.Errorf("error reading worker file: %w", err)
 	}
 
 	pollOpts, _ := workerPollFlags(cmd)
@@ -608,6 +589,7 @@ func setupPythonEnvironment(cacheDir string, dependencies []string) error {
 
 	var existingRequirements []string
 	if requirementsExists {
+		// #nosec G304 -- The CLI reads a file selected by the local user.
 		data, err := os.ReadFile(requirementsFile)
 		if err == nil {
 			existingRequirements = strings.Split(strings.TrimSpace(string(data)), "\n")
@@ -617,14 +599,15 @@ func setupPythonEnvironment(cacheDir string, dependencies []string) error {
 	requirementsChanged := !equalStringSlices(allDependencies, existingRequirements)
 
 	requirementsContent := strings.Join(allDependencies, "\n")
-	if err := os.WriteFile(requirementsFile, []byte(requirementsContent), 0644); err != nil {
+	if err := os.WriteFile(requirementsFile, []byte(requirementsContent), 0600); err != nil {
 		return fmt.Errorf("failed to write requirements.txt: %w", err)
 	}
 
 	if !venvExists {
 		log.Infof("Creating Python virtual environment...")
 		log.Debugf("Running: python3 -m venv %s", venvDir)
-		createVenvCmd := exec.Command("python3", "-m", "venv", venvDir)
+		// #nosec G204 -- The CLI intentionally runs the locally configured program and arguments.
+		createVenvCmd := exec.CommandContext(context.Background(), "python3", "-m", "venv", venvDir)
 		createVenvCmd.Dir = cacheDir
 		if output, err := createVenvCmd.CombinedOutput(); err != nil {
 			log.Errorf("Failed to create venv. Output:\n%s", string(output))
@@ -642,7 +625,8 @@ func setupPythonEnvironment(cacheDir string, dependencies []string) error {
 		}
 
 		log.Debugf("Running: %s install -r %s", pipPath, requirementsFile)
-		installCmd := exec.Command(pipPath, "install", "-r", requirementsFile)
+		// #nosec G204 -- The CLI intentionally runs the locally configured program and arguments.
+		installCmd := exec.CommandContext(context.Background(), pipPath, "install", "-r", requirementsFile)
 		installCmd.Dir = cacheDir
 
 		output, err := installCmd.CombinedOutput()
@@ -744,14 +728,14 @@ func addPollTimeoutFlags(cmd *cobra.Command, execTimeout bool, execTimeoutDefaul
 
 func init() {
 	workerJsCmd.Flags().String("type", "", "Task type to poll for (required)")
-	workerJsCmd.MarkFlagRequired("type")
+	_ = workerJsCmd.MarkFlagRequired("type")
 	workerJsCmd.Flags().Int32("count", 1, "Number of tasks to poll in each batch")
 	workerJsCmd.Flags().String("worker-id", "", "Worker ID")
 	workerJsCmd.Flags().String("domain", "", "Domain")
 	addPollTimeoutFlags(workerJsCmd, false, 0)
 
 	workerStdioCmd.Flags().String("type", "", "Task type to poll for (required)")
-	workerStdioCmd.MarkFlagRequired("type")
+	_ = workerStdioCmd.MarkFlagRequired("type")
 	workerStdioCmd.Flags().String("worker-id", "", "Worker ID")
 	workerStdioCmd.Flags().String("domain", "", "Domain")
 	workerStdioCmd.Flags().Int32("count", 1, "Number of tasks to poll in each batch")
@@ -759,7 +743,7 @@ func init() {
 	addPollTimeoutFlags(workerStdioCmd, true, 0)
 
 	workerRemoteCmd.Flags().String("type", "", "Task type to poll for (required)")
-	workerRemoteCmd.MarkFlagRequired("type")
+	_ = workerRemoteCmd.MarkFlagRequired("type")
 	workerRemoteCmd.Flags().Int32("count", 1, "Number of tasks to poll in each batch")
 	workerRemoteCmd.Flags().String("worker-id", "", "Worker ID")
 	workerRemoteCmd.Flags().String("domain", "", "Domain")
@@ -776,4 +760,45 @@ func init() {
 	workerCmd.AddCommand(workerRemoteCmd)
 	workerCmd.AddCommand(workerListRemoteCmd)
 	rootCmd.AddCommand(workerCmd)
+}
+
+func workerRegistryURL() string {
+	serverUrl := viper.GetString("server")
+	if serverUrl == "" {
+		serverUrl = "http://localhost:8080/api"
+	}
+	serverUrl = strings.TrimSuffix(serverUrl, "/")
+	if !strings.HasSuffix(serverUrl, "/api") {
+		serverUrl += "/api"
+	}
+	return serverUrl
+}
+
+func cachedWorker(cacheDir, metadataFile, taskName string, refresh bool) (string, string) {
+	if refresh {
+		return "", ""
+	}
+	metadata, err := loadMetadata(metadataFile)
+	if err != nil {
+		return "", ""
+	}
+	workerFile := getWorkerFile(cacheDir, metadata.Language)
+	if !fileExists(workerFile) {
+		return "", ""
+	}
+	log.Infof("Using cached worker '%s' (version %d)", taskName, metadata.Version)
+	return workerFile, metadata.Language
+}
+
+func prepareWorkerEnvironment(cacheDir string, response WorkerCodeResponse) {
+	if response.Language == "PYTHON" {
+		log.Infof("Setting up Python environment and installing dependencies...")
+		if err := setupPythonEnvironment(cacheDir, response.Dependencies); err != nil {
+			log.Warnf("Failed to set up Python environment: %v", err)
+			log.Warnf("You may need to manually install Python dependencies")
+		} else {
+			log.Infof("Python environment ready")
+		}
+	}
+
 }

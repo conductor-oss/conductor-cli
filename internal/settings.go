@@ -11,7 +11,6 @@
  * specific language governing permissions and limitations under the License.
  */
 
-
 package internal
 
 import (
@@ -22,8 +21,7 @@ import (
 )
 
 var (
-	workflowClient *client.WorkflowResourceApiService = nil
-	apiClient      *client.APIClient
+	apiClient *client.APIClient
 
 	// agentTransport is the shared HTTP transport for the agent client,
 	// configured once at startup (cmd/root.go) from the same server URL and auth as

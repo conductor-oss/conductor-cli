@@ -11,19 +11,21 @@
  * specific language governing permissions and limitations under the License.
  */
 
-
 package cmd
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
+	"strconv"
 	"text/tabwriter"
 
+	"github.com/conductor-oss/conductor-cli/internal"
 	"github.com/conductor-sdk/conductor-go/sdk/client"
 	"github.com/conductor-sdk/conductor-go/sdk/model/gateway"
-	"github.com/conductor-oss/conductor-cli/internal"
 	"github.com/spf13/cobra"
 )
 
@@ -179,21 +181,22 @@ func getGatewayClient() client.ApiGatewayClient {
 
 func listServices(cmd *cobra.Command, args []string) error {
 	if !isEnterpriseServer() {
-		return fmt.Errorf(errAPIGatewayEnterpriseOnly)
+		return errors.New(errAPIGatewayEnterpriseOnly)
 	}
 
 	complete, _ := cmd.Flags().GetBool("complete")
 
 	gatewayClient := getGatewayClient()
+	//nolint:bodyclose // The Conductor SDK consumes and closes the response body.
 	services, _, err := gatewayClient.GetAllServices(context.Background())
 	if err != nil {
-		return fmt.Errorf("error listing services: %v", err)
+		return fmt.Errorf("error listing services: %w", err)
 	}
 
 	if complete {
 		data, err := json.MarshalIndent(services, "", "  ")
 		if err != nil {
-			return fmt.Errorf("error marshaling services: %v", err)
+			return fmt.Errorf("error marshaling services: %w", err)
 		}
 		fmt.Println(string(data))
 		return nil
@@ -201,14 +204,14 @@ func listServices(cmd *cobra.Command, args []string) error {
 
 	// Print as table
 	w := tabwriter.NewWriter(os.Stdout, 0, 0, 3, ' ', 0)
-	fmt.Fprintln(w, "ID\tNAME\tPATH\tENABLED\tAUTH CONFIG\tROUTES")
+	_, _ = fmt.Fprintln(w, "ID\tNAME\tPATH\tENABLED\tAUTH CONFIG\tROUTES")
 	for _, service := range services {
 		enabled := "false"
 		if service.Enabled {
 			enabled = "true"
 		}
 		routeCount := len(service.Routes)
-		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%d\n",
+		_, _ = fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%d\n",
 			service.Id,
 			service.Name,
 			service.Path,
@@ -217,26 +220,26 @@ func listServices(cmd *cobra.Command, args []string) error {
 			routeCount,
 		)
 	}
-	w.Flush()
+	return w.Flush()
 
-	return nil
 }
 
 func getService(cmd *cobra.Command, args []string) error {
 	if !isEnterpriseServer() {
-		return fmt.Errorf(errAPIGatewayEnterpriseOnly)
+		return errors.New(errAPIGatewayEnterpriseOnly)
 	}
 
 	serviceId := args[0]
 	gatewayClient := getGatewayClient()
+	//nolint:bodyclose // The Conductor SDK consumes and closes the response body.
 	service, _, err := gatewayClient.GetService(context.Background(), serviceId)
 	if err != nil {
-		return fmt.Errorf("error getting service: %v", err)
+		return fmt.Errorf("error getting service: %w", err)
 	}
 
 	data, err := json.MarshalIndent(service, "", "  ")
 	if err != nil {
-		return fmt.Errorf("error marshaling service: %v", err)
+		return fmt.Errorf("error marshaling service: %w", err)
 	}
 
 	fmt.Println(string(data))
@@ -245,7 +248,7 @@ func getService(cmd *cobra.Command, args []string) error {
 
 func createService(cmd *cobra.Command, args []string) error {
 	if !isEnterpriseServer() {
-		return fmt.Errorf(errAPIGatewayEnterpriseOnly)
+		return errors.New(errAPIGatewayEnterpriseOnly)
 	}
 
 	var service gateway.ApiGatewayService
@@ -254,13 +257,14 @@ func createService(cmd *cobra.Command, args []string) error {
 	if len(args) > 0 {
 		// Load from file
 		filePath := args[0]
+		// #nosec G304 -- The CLI reads a file selected by the local user.
 		fileData, err := os.ReadFile(filePath)
 		if err != nil {
-			return fmt.Errorf("error reading file: %v", err)
+			return fmt.Errorf("error reading file: %w", err)
 		}
 
 		if err := json.Unmarshal(fileData, &service); err != nil {
-			return fmt.Errorf("error parsing JSON: %v", err)
+			return fmt.Errorf("error parsing JSON: %w", err)
 		}
 	} else {
 		// Build from flags
@@ -279,10 +283,10 @@ func createService(cmd *cobra.Command, args []string) error {
 
 		// Validate required fields
 		if serviceId == "" {
-			return fmt.Errorf("--service-id is required when not using a file")
+			return errors.New("--service-id is required when not using a file")
 		}
 		if path == "" {
-			return fmt.Errorf("--path is required when not using a file")
+			return errors.New("--path is required when not using a file")
 		}
 
 		service = gateway.ApiGatewayService{
@@ -295,56 +299,45 @@ func createService(cmd *cobra.Command, args []string) error {
 			AuthConfigId: authConfigId,
 		}
 
-		// Build CORS config if any CORS flags are provided
-		corsOrigins, _ := cmd.Flags().GetStringSlice("cors-allowed-origins")
-		corsMethods, _ := cmd.Flags().GetStringSlice("cors-allowed-methods")
-		corsHeaders, _ := cmd.Flags().GetStringSlice("cors-allowed-headers")
-
-		if len(corsOrigins) > 0 || len(corsMethods) > 0 || len(corsHeaders) > 0 {
-			service.CorsConfig = &gateway.CorsConfig{
-				AccessControlAllowOrigin:  corsOrigins,
-				AccessControlAllowMethods: corsMethods,
-				AccessControlAllowHeaders: corsHeaders,
-			}
-		}
+		service.CorsConfig = serviceCORSConfig(cmd)
 	}
 
 	gatewayClient := getGatewayClient()
+	//nolint:bodyclose // The Conductor SDK consumes and closes the response body.
 	_, err := gatewayClient.CreateService(context.Background(), service)
 	if err != nil {
-		return fmt.Errorf("error creating service: %v", err)
+		return fmt.Errorf("error creating service: %w", err)
 	}
 
-	displayName := service.Name
-	if displayName == "" {
-		displayName = service.Id
-	}
+	displayName := cmp.Or(service.Name, service.Id)
 	fmt.Printf("Service created successfully: %s\n", displayName)
 	return nil
 }
 
 func updateService(cmd *cobra.Command, args []string) error {
 	if !isEnterpriseServer() {
-		return fmt.Errorf(errAPIGatewayEnterpriseOnly)
+		return errors.New(errAPIGatewayEnterpriseOnly)
 	}
 
 	serviceId := args[0]
 	filePath := args[1]
 
+	// #nosec G304 -- The CLI reads a file selected by the local user.
 	fileData, err := os.ReadFile(filePath)
 	if err != nil {
-		return fmt.Errorf("error reading file: %v", err)
+		return fmt.Errorf("error reading file: %w", err)
 	}
 
 	var service gateway.ApiGatewayService
-	if err := json.Unmarshal(fileData, &service); err != nil {
-		return fmt.Errorf("error parsing JSON: %v", err)
+	if err = json.Unmarshal(fileData, &service); err != nil {
+		return fmt.Errorf("error parsing JSON: %w", err)
 	}
 
 	gatewayClient := getGatewayClient()
+	//nolint:bodyclose // The Conductor SDK consumes and closes the response body.
 	_, err = gatewayClient.UpdateService(context.Background(), serviceId, service)
 	if err != nil {
-		return fmt.Errorf("error updating service: %v", err)
+		return fmt.Errorf("error updating service: %w", err)
 	}
 
 	fmt.Printf("Service updated successfully: %s\n", serviceId)
@@ -353,7 +346,7 @@ func updateService(cmd *cobra.Command, args []string) error {
 
 func deleteService(cmd *cobra.Command, args []string) error {
 	if !isEnterpriseServer() {
-		return fmt.Errorf(errAPIGatewayEnterpriseOnly)
+		return errors.New(errAPIGatewayEnterpriseOnly)
 	}
 
 	serviceId := args[0]
@@ -364,9 +357,10 @@ func deleteService(cmd *cobra.Command, args []string) error {
 	}
 
 	gatewayClient := getGatewayClient()
+	//nolint:bodyclose // The Conductor SDK consumes and closes the response body.
 	_, err := gatewayClient.DeleteService(context.Background(), serviceId)
 	if err != nil {
-		return fmt.Errorf("error deleting service: %v", err)
+		return fmt.Errorf("error deleting service: %w", err)
 	}
 
 	fmt.Printf("Service deleted successfully: %s\n", serviceId)
@@ -377,21 +371,23 @@ func deleteService(cmd *cobra.Command, args []string) error {
 
 func listAuthConfigs(cmd *cobra.Command, args []string) error {
 	if !isEnterpriseServer() {
-		return fmt.Errorf(errAPIGatewayEnterpriseOnly)
+		return errors.New(errAPIGatewayEnterpriseOnly)
 	}
 
 	complete, _ := cmd.Flags().GetBool("complete")
 
 	gatewayClient := getGatewayClient()
+	//nolint:bodyclose // The Conductor SDK consumes and closes the response body.
 	authConfigs, _, err := gatewayClient.GetAllAuthConfigs(context.Background())
 	if err != nil {
-		return fmt.Errorf("error listing auth configs: %v", err)
+		return fmt.Errorf("error listing auth configs: %w", err)
 	}
 
 	if complete {
+		// #nosec G117 -- API key commands intentionally serialize API keys for the authenticated user.
 		data, err := json.MarshalIndent(authConfigs, "", "  ")
 		if err != nil {
-			return fmt.Errorf("error marshaling auth configs: %v", err)
+			return fmt.Errorf("error marshaling auth configs: %w", err)
 		}
 		fmt.Println(string(data))
 		return nil
@@ -399,36 +395,37 @@ func listAuthConfigs(cmd *cobra.Command, args []string) error {
 
 	// Print as table
 	w := tabwriter.NewWriter(os.Stdout, 0, 0, 3, ' ', 0)
-	fmt.Fprintln(w, "ID\tAUTH TYPE\tAPPLICATION ID\tAPI KEYS")
+	_, _ = fmt.Fprintln(w, "ID\tAUTH TYPE\tAPPLICATION ID\tAPI KEYS")
 	for _, config := range authConfigs {
 		apiKeyCount := len(config.ApiKeys)
-		fmt.Fprintf(w, "%s\t%s\t%s\t%d\n",
+		_, _ = fmt.Fprintf(w, "%s\t%s\t%s\t%d\n",
 			config.Id,
 			config.AuthType,
 			config.ApplicationId,
 			apiKeyCount,
 		)
 	}
-	w.Flush()
+	return w.Flush()
 
-	return nil
 }
 
 func getAuthConfig(cmd *cobra.Command, args []string) error {
 	if !isEnterpriseServer() {
-		return fmt.Errorf(errAPIGatewayEnterpriseOnly)
+		return errors.New(errAPIGatewayEnterpriseOnly)
 	}
 
 	authConfigId := args[0]
 	gatewayClient := getGatewayClient()
+	//nolint:bodyclose // The Conductor SDK consumes and closes the response body.
 	authConfig, _, err := gatewayClient.GetAuthConfig(context.Background(), authConfigId)
 	if err != nil {
-		return fmt.Errorf("error getting auth config: %v", err)
+		return fmt.Errorf("error getting auth config: %w", err)
 	}
 
+	// #nosec G117 -- API key commands intentionally serialize API keys for the authenticated user.
 	data, err := json.MarshalIndent(authConfig, "", "  ")
 	if err != nil {
-		return fmt.Errorf("error marshaling auth config: %v", err)
+		return fmt.Errorf("error marshaling auth config: %w", err)
 	}
 
 	fmt.Println(string(data))
@@ -437,7 +434,7 @@ func getAuthConfig(cmd *cobra.Command, args []string) error {
 
 func createAuthConfig(cmd *cobra.Command, args []string) error {
 	if !isEnterpriseServer() {
-		return fmt.Errorf(errAPIGatewayEnterpriseOnly)
+		return errors.New(errAPIGatewayEnterpriseOnly)
 	}
 
 	var authConfig gateway.ApiGatewayAuthConfig
@@ -446,13 +443,14 @@ func createAuthConfig(cmd *cobra.Command, args []string) error {
 	if len(args) > 0 {
 		// Load from file
 		filePath := args[0]
+		// #nosec G304 -- The CLI reads a file selected by the local user.
 		fileData, err := os.ReadFile(filePath)
 		if err != nil {
-			return fmt.Errorf("error reading file: %v", err)
+			return fmt.Errorf("error reading file: %w", err)
 		}
 
 		if err := json.Unmarshal(fileData, &authConfig); err != nil {
-			return fmt.Errorf("error parsing JSON: %v", err)
+			return fmt.Errorf("error parsing JSON: %w", err)
 		}
 	} else {
 		// Build from flags
@@ -468,10 +466,10 @@ func createAuthConfig(cmd *cobra.Command, args []string) error {
 
 		// Validate required fields
 		if authConfigId == "" {
-			return fmt.Errorf("--auth-config-id is required when not using a file")
+			return errors.New("--auth-config-id is required when not using a file")
 		}
 		if authType == "" {
-			return fmt.Errorf("--auth-type is required when not using a file (API_KEY or NONE)")
+			return errors.New("--auth-type is required when not using a file (API_KEY or NONE)")
 		}
 
 		authConfig = gateway.ApiGatewayAuthConfig{
@@ -483,9 +481,10 @@ func createAuthConfig(cmd *cobra.Command, args []string) error {
 	}
 
 	gatewayClient := getGatewayClient()
+	//nolint:bodyclose // The Conductor SDK consumes and closes the response body.
 	_, err := gatewayClient.CreateAuthConfig(context.Background(), authConfig)
 	if err != nil {
-		return fmt.Errorf("error creating auth config: %v", err)
+		return fmt.Errorf("error creating auth config: %w", err)
 	}
 
 	fmt.Printf("Auth config created successfully: %s\n", authConfig.Id)
@@ -494,26 +493,28 @@ func createAuthConfig(cmd *cobra.Command, args []string) error {
 
 func updateAuthConfig(cmd *cobra.Command, args []string) error {
 	if !isEnterpriseServer() {
-		return fmt.Errorf(errAPIGatewayEnterpriseOnly)
+		return errors.New(errAPIGatewayEnterpriseOnly)
 	}
 
 	authConfigId := args[0]
 	filePath := args[1]
 
+	// #nosec G304 -- The CLI reads a file selected by the local user.
 	fileData, err := os.ReadFile(filePath)
 	if err != nil {
-		return fmt.Errorf("error reading file: %v", err)
+		return fmt.Errorf("error reading file: %w", err)
 	}
 
 	var authConfig gateway.ApiGatewayAuthConfig
-	if err := json.Unmarshal(fileData, &authConfig); err != nil {
-		return fmt.Errorf("error parsing JSON: %v", err)
+	if err = json.Unmarshal(fileData, &authConfig); err != nil {
+		return fmt.Errorf("error parsing JSON: %w", err)
 	}
 
 	gatewayClient := getGatewayClient()
+	//nolint:bodyclose // The Conductor SDK consumes and closes the response body.
 	_, err = gatewayClient.UpdateAuthConfig(context.Background(), authConfigId, authConfig)
 	if err != nil {
-		return fmt.Errorf("error updating auth config: %v", err)
+		return fmt.Errorf("error updating auth config: %w", err)
 	}
 
 	fmt.Printf("Auth config updated successfully: %s\n", authConfigId)
@@ -522,7 +523,7 @@ func updateAuthConfig(cmd *cobra.Command, args []string) error {
 
 func deleteAuthConfig(cmd *cobra.Command, args []string) error {
 	if !isEnterpriseServer() {
-		return fmt.Errorf(errAPIGatewayEnterpriseOnly)
+		return errors.New(errAPIGatewayEnterpriseOnly)
 	}
 
 	authConfigId := args[0]
@@ -533,9 +534,10 @@ func deleteAuthConfig(cmd *cobra.Command, args []string) error {
 	}
 
 	gatewayClient := getGatewayClient()
+	//nolint:bodyclose // The Conductor SDK consumes and closes the response body.
 	_, err := gatewayClient.DeleteAuthConfig(context.Background(), authConfigId)
 	if err != nil {
-		return fmt.Errorf("error deleting auth config: %v", err)
+		return fmt.Errorf("error deleting auth config: %w", err)
 	}
 
 	fmt.Printf("Auth config deleted successfully: %s\n", authConfigId)
@@ -546,22 +548,23 @@ func deleteAuthConfig(cmd *cobra.Command, args []string) error {
 
 func listRoutes(cmd *cobra.Command, args []string) error {
 	if !isEnterpriseServer() {
-		return fmt.Errorf(errAPIGatewayEnterpriseOnly)
+		return errors.New(errAPIGatewayEnterpriseOnly)
 	}
 
 	complete, _ := cmd.Flags().GetBool("complete")
 	serviceId := args[0]
 
 	gatewayClient := getGatewayClient()
+	//nolint:bodyclose // The Conductor SDK consumes and closes the response body.
 	routes, _, err := gatewayClient.GetRoutes(context.Background(), serviceId)
 	if err != nil {
-		return fmt.Errorf("error listing routes: %v", err)
+		return fmt.Errorf("error listing routes: %w", err)
 	}
 
 	if complete {
 		data, err := json.MarshalIndent(routes, "", "  ")
 		if err != nil {
-			return fmt.Errorf("error marshaling routes: %v", err)
+			return fmt.Errorf("error marshaling routes: %w", err)
 		}
 		fmt.Println(string(data))
 		return nil
@@ -569,14 +572,14 @@ func listRoutes(cmd *cobra.Command, args []string) error {
 
 	// Print as table
 	w := tabwriter.NewWriter(os.Stdout, 0, 0, 3, ' ', 0)
-	fmt.Fprintln(w, "METHOD\tPATH\tWORKFLOW\tVERSION\tEXECUTION MODE\tDESCRIPTION")
+	_, _ = fmt.Fprintln(w, "METHOD\tPATH\tWORKFLOW\tVERSION\tEXECUTION MODE\tDESCRIPTION")
 	for _, route := range routes {
 		workflowName := ""
 		workflowVersion := ""
 		if route.MappedWorkflow != nil {
 			workflowName = route.MappedWorkflow.Name
 			if route.MappedWorkflow.Version > 0 {
-				workflowVersion = fmt.Sprintf("%d", route.MappedWorkflow.Version)
+				workflowVersion = strconv.Itoa(int(route.MappedWorkflow.Version))
 			}
 		}
 		executionMode := route.WorkflowExecutionMode
@@ -587,7 +590,7 @@ func listRoutes(cmd *cobra.Command, args []string) error {
 		if description == "" {
 			description = "-"
 		}
-		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\n",
+		_, _ = fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\n",
 			route.HttpMethod,
 			route.Path,
 			workflowName,
@@ -596,14 +599,13 @@ func listRoutes(cmd *cobra.Command, args []string) error {
 			description,
 		)
 	}
-	w.Flush()
+	return w.Flush()
 
-	return nil
 }
 
 func createRoute(cmd *cobra.Command, args []string) error {
 	if !isEnterpriseServer() {
-		return fmt.Errorf(errAPIGatewayEnterpriseOnly)
+		return errors.New(errAPIGatewayEnterpriseOnly)
 	}
 
 	if len(args) < 1 {
@@ -617,13 +619,14 @@ func createRoute(cmd *cobra.Command, args []string) error {
 	if len(args) > 1 {
 		// Load from file
 		filePath := args[1]
+		// #nosec G304 -- The CLI reads a file selected by the local user.
 		fileData, err := os.ReadFile(filePath)
 		if err != nil {
-			return fmt.Errorf("error reading file: %v", err)
+			return fmt.Errorf("error reading file: %w", err)
 		}
 
 		if err := json.Unmarshal(fileData, &route); err != nil {
-			return fmt.Errorf("error parsing JSON: %v", err)
+			return fmt.Errorf("error parsing JSON: %w", err)
 		}
 	} else {
 		// Build from flags
@@ -644,23 +647,16 @@ func createRoute(cmd *cobra.Command, args []string) error {
 
 		// Validate required fields
 		if httpMethod == "" {
-			return fmt.Errorf("--http-method is required when not using a file")
+			return errors.New("--http-method is required when not using a file")
 		}
 		if path == "" {
-			return fmt.Errorf("--path is required when not using a file")
+			return errors.New("--path is required when not using a file")
 		}
 		if workflowName == "" {
-			return fmt.Errorf("--workflow-name is required when not using a file")
+			return errors.New("--workflow-name is required when not using a file")
 		}
 
-		// Map user-friendly execution mode to SDK constants
-		var execMode gateway.WorkflowExecutionMode
-		switch execModeFlag {
-		case "SYNC":
-			execMode = gateway.ExecutionModeSynchronous
-		case "ASYNC":
-			execMode = gateway.ExecutionModeAsynchronous
-		}
+		execMode := routeExecutionMode(execModeFlag)
 
 		route = gateway.ApiGatewayRoute{
 			HttpMethod:               httpMethod,
@@ -678,9 +674,10 @@ func createRoute(cmd *cobra.Command, args []string) error {
 	}
 
 	gatewayClient := getGatewayClient()
+	//nolint:bodyclose // The Conductor SDK consumes and closes the response body.
 	_, err := gatewayClient.CreateRoute(context.Background(), serviceId, route)
 	if err != nil {
-		return fmt.Errorf("error creating route: %v", err)
+		return fmt.Errorf("error creating route: %w", err)
 	}
 
 	fmt.Printf("Route created successfully: %s %s\n", route.HttpMethod, route.Path)
@@ -689,27 +686,29 @@ func createRoute(cmd *cobra.Command, args []string) error {
 
 func updateRoute(cmd *cobra.Command, args []string) error {
 	if !isEnterpriseServer() {
-		return fmt.Errorf(errAPIGatewayEnterpriseOnly)
+		return errors.New(errAPIGatewayEnterpriseOnly)
 	}
 
 	serviceId := args[0]
 	routePath := args[1]
 	filePath := args[2]
 
+	// #nosec G304 -- The CLI reads a file selected by the local user.
 	fileData, err := os.ReadFile(filePath)
 	if err != nil {
-		return fmt.Errorf("error reading file: %v", err)
+		return fmt.Errorf("error reading file: %w", err)
 	}
 
 	var route gateway.ApiGatewayRoute
-	if err := json.Unmarshal(fileData, &route); err != nil {
-		return fmt.Errorf("error parsing JSON: %v", err)
+	if err = json.Unmarshal(fileData, &route); err != nil {
+		return fmt.Errorf("error parsing JSON: %w", err)
 	}
 
 	gatewayClient := getGatewayClient()
+	//nolint:bodyclose // The Conductor SDK consumes and closes the response body.
 	_, err = gatewayClient.UpdateRoute(context.Background(), serviceId, routePath, route)
 	if err != nil {
-		return fmt.Errorf("error updating route: %v", err)
+		return fmt.Errorf("error updating route: %w", err)
 	}
 
 	fmt.Printf("Route updated successfully: %s\n", routePath)
@@ -718,7 +717,7 @@ func updateRoute(cmd *cobra.Command, args []string) error {
 
 func deleteRoute(cmd *cobra.Command, args []string) error {
 	if !isEnterpriseServer() {
-		return fmt.Errorf(errAPIGatewayEnterpriseOnly)
+		return errors.New(errAPIGatewayEnterpriseOnly)
 	}
 
 	serviceId := args[0]
@@ -731,9 +730,10 @@ func deleteRoute(cmd *cobra.Command, args []string) error {
 	}
 
 	gatewayClient := getGatewayClient()
+	//nolint:bodyclose // The Conductor SDK consumes and closes the response body.
 	_, err := gatewayClient.DeleteRoute(context.Background(), serviceId, httpMethod, routePath)
 	if err != nil {
-		return fmt.Errorf("error deleting route: %v", err)
+		return fmt.Errorf("error deleting route: %w", err)
 	}
 
 	fmt.Printf("Route deleted successfully: %s %s\n", httpMethod, routePath)
@@ -810,4 +810,31 @@ func init() {
 
 	// Add to root
 	rootCmd.AddCommand(apiGatewayCmd)
+}
+
+func serviceCORSConfig(cmd *cobra.Command) *gateway.CorsConfig {
+	// Build CORS config if any CORS flags are provided
+	corsOrigins, _ := cmd.Flags().GetStringSlice("cors-allowed-origins")
+	corsMethods, _ := cmd.Flags().GetStringSlice("cors-allowed-methods")
+	corsHeaders, _ := cmd.Flags().GetStringSlice("cors-allowed-headers")
+
+	if len(corsOrigins) > 0 || len(corsMethods) > 0 || len(corsHeaders) > 0 {
+		return &gateway.CorsConfig{
+			AccessControlAllowOrigin:  corsOrigins,
+			AccessControlAllowMethods: corsMethods,
+			AccessControlAllowHeaders: corsHeaders,
+		}
+	}
+	return nil
+}
+
+func routeExecutionMode(mode string) gateway.WorkflowExecutionMode {
+	switch mode {
+	case "SYNC":
+		return gateway.ExecutionModeSynchronous
+	case "ASYNC":
+		return gateway.ExecutionModeAsynchronous
+	default:
+		return ""
+	}
 }

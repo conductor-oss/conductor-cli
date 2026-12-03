@@ -103,7 +103,7 @@ type restClient struct {
 	t transport.Config
 }
 
-const unsupportedAPIMessage = "Agents API is not available on this Conductor server. Update to the latest version of Conductor with Agents enabled."
+const unsupportedAPIMessage = "agents API is not available on this Conductor server. Update to the latest version of Conductor with Agents enabled"
 
 // do and doJSON preserve normal API errors, but turn a missing Agents API into an
 // actionable compatibility error. A 404 from a resource endpoint is ambiguous: it
@@ -217,7 +217,7 @@ func (c *restClient) Deploy(ctx context.Context, framework string, rawConfig jso
 	if err := c.doJSON(ctx, http.MethodPost, pathDeploy, body, &dr); err != nil {
 		return DeployResult{}, err
 	}
-	return DeployResult{AgentName: dr.AgentName, RequiredWorkers: dr.RequiredWorkers}, nil
+	return DeployResult(dr), nil
 }
 
 // Stream opens an SSE connection for an execution and returns an event channel and
@@ -242,7 +242,7 @@ func (c *restClient) Stream(ctx context.Context, executionID, lastEventID string
 			errc <- err
 			return
 		}
-		defer resp.Body.Close()
+		defer func() { _ = resp.Body.Close() }()
 		errc <- parseSSE(ctx, resp.Body, events)
 	}()
 	return events, errc
@@ -384,7 +384,7 @@ func (c *restClient) Status(ctx context.Context, id string) (json.RawMessage, er
 }
 
 func (c *restClient) Respond(ctx context.Context, id string, resp HumanResponse) error {
-	body := respondRequest{Approved: resp.Approved, Reason: resp.Reason, Message: resp.Message}
+	body := respondRequest(resp)
 	return c.doJSON(ctx, http.MethodPost, fmt.Sprintf(pathRespondFmt, url.PathEscape(id)), body, nil)
 }
 
