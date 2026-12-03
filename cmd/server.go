@@ -531,6 +531,7 @@ func waitForServer(port int, timeout time.Duration) error {
 		if err != nil {
 			return err
 		}
+		req.Header.Set("User-Agent", userAgent())
 		resp, err := http.DefaultClient.Do(req)
 		if err == nil {
 			_ = resp.Body.Close()
@@ -809,6 +810,7 @@ func statusServer(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return err
 	}
+	req.Header.Set("User-Agent", userAgent())
 	resp, err := (&http.Client{Timeout: 2 * time.Second}).Do(req)
 	if err == nil {
 		defer func() { _ = resp.Body.Close() }()

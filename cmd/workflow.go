@@ -728,6 +728,7 @@ func debugSearchWorkflows(freeText, query string, count int32) error {
 		req.Header.Set("X-Authorization", cachedToken)
 	}
 
+	req.Header.Set("User-Agent", userAgent())
 	client := &http.Client{Timeout: 30 * time.Second}
 	resp, err := client.Do(req)
 	if err != nil {

@@ -22,6 +22,12 @@ import (
 	"github.com/conductor-oss/conductor-cli/internal/transport"
 )
 
+func newConductorHTTPSettings(baseURL string) *settings.HttpSettings {
+	hs := settings.NewHttpSettings(baseURL)
+	hs.Headers["User-Agent"] = userAgent()
+	return hs
+}
+
 // sdkTokenManager is the subset of the conductor-go TokenManager interface that the
 // CLI's token managers implement (ConfigTokenManager and *CachedTokenManager). It
 // mints or refreshes the JWT used for X-Authorization.

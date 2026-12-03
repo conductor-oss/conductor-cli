@@ -40,7 +40,7 @@ var whoamiCmd = &cobra.Command{
 			// Get token using SDK's authentication.GetToken
 			tokenResponse, _, err := authentication.GetToken(
 				*settings.NewAuthenticationSettings(configuredAuthKey, secret),
-				settings.NewHttpSettings(configuredServerURL),
+				newConductorHTTPSettings(configuredServerURL),
 				http.DefaultClient,
 			)
 			if err != nil {

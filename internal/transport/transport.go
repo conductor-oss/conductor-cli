@@ -43,9 +43,10 @@ type TokenProvider interface {
 // calls reuse Conductor's server URL and authentication — no second config, no second
 // auth path.
 type Config struct {
-	BaseURL string
-	Tokens  TokenProvider // nil => anonymous
-	HTTP    *http.Client  // nil => defaultClient
+	UserAgent string
+	BaseURL   string
+	Tokens    TokenProvider // nil => anonymous
+	HTTP      *http.Client  // nil => defaultClient
 }
 
 // defaultClient has no timeout on purpose: request lifetime is governed by the
@@ -73,6 +74,9 @@ func (c Config) Do(ctx context.Context, method, path string, body io.Reader, hea
 		for _, v := range vs {
 			req.Header.Add(k, v)
 		}
+	}
+	if c.UserAgent != "" {
+		req.Header.Set("User-Agent", c.UserAgent)
 	}
 	if err = c.applyAuth(ctx, req); err != nil {
 		return nil, err

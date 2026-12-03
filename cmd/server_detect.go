@@ -62,6 +62,7 @@ func checkLocalServer(port int) bool {
 	if err != nil {
 		return false
 	}
+	req.Header.Set("User-Agent", userAgent())
 	resp, err := client.Do(req)
 	if err != nil {
 		return false

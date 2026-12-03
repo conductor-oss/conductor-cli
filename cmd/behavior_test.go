@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -105,6 +106,56 @@ func TestCLIJSONOutput(t *testing.T) {
 	}
 	if code != 0 || stderr != "" || json.Unmarshal([]byte(out), &workflow) != nil || workflow.Name != "demo" || workflow.Version != 1 {
 		t.Fatalf("exit=%d stdout=%q stderr=%q", code, out, stderr)
+	}
+}
+
+func TestCLIUserAgent(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name string
+		args []string
+	}{
+		{"sdk", []string{"workflow", "get", "demo"}},
+		{"sdk-auth", []string{"--auth-key", "key", "--auth-secret", "secret", "workflow", "get", "demo"}},
+		{"agent", []string{"agent", "list"}},
+		{"agent-auth", []string{"--auth-key", "key", "--auth-secret", "secret", "agent", "list"}},
+		{"stream", []string{"agent", "stream", "execution"}},
+		{"debug-search", []string{"workflow", "search", "--debug"}},
+		{"registry", []string{"--server-type", "Enterprise", "worker", "list-remote"}},
+		{"whoami", []string{"--auth-key", "key", "--auth-secret", "secret", "whoami"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			var requests atomic.Int32
+			want := "conductor-cli/" + Version + " (git:" + strings.TrimSuffix(Commit, " (modified)") + ")"
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				requests.Add(1)
+				if got := r.Header.Values("User-Agent"); len(got) != 1 || got[0] != want {
+					t.Errorf("%s User-Agent = %q, want %q", r.URL.Path, got, want)
+				}
+				w.Header().Set("Content-Type", "application/json")
+				switch r.URL.Path {
+				case "/api/token":
+					_, _ = w.Write([]byte(`{"token":"eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ0ZXN0In0.signature"}`))
+				case "/api/metadata/workflow/demo":
+					_, _ = w.Write([]byte(`{"name":"demo","version":1,"tasks":[]}`))
+				case "/api/workflow/search":
+					_, _ = w.Write([]byte(`{"results":[],"totalHits":0}`))
+				default:
+					if strings.Contains(r.Header.Get("Accept"), "text/event-stream") {
+						w.Header().Set("Content-Type", "text/event-stream")
+						_, _ = w.Write([]byte("event: done\ndata: {}\n\n"))
+					} else {
+						_, _ = w.Write([]byte(`[]`))
+					}
+				}
+			}))
+			t.Cleanup(server.Close)
+			code, out, stderr := runCLI(t, append([]string{"--server", server.URL}, tc.args...)...)
+			if code != 0 || requests.Load() == 0 {
+				t.Fatalf("exit=%d requests=%d stdout=%q stderr=%q", code, requests.Load(), out, stderr)
+			}
+		})
 	}
 }
 

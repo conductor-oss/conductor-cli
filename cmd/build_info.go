@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"fmt"
 	"runtime/debug"
+	"strings"
 )
 
 func init() {
@@ -15,6 +16,11 @@ func init() {
 
 type buildMetadata struct {
 	version, commit, date string
+}
+
+// userAgent uses the HTTP product/version pattern with a labeled Git revision.
+func userAgent() string {
+	return fmt.Sprintf("conductor-cli/%s (git:%s)", Version, strings.TrimSuffix(Commit, " (modified)"))
 }
 
 func resolveBuildInfo(info *debug.BuildInfo, version, commit, date string) buildMetadata {

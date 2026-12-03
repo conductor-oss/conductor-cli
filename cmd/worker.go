@@ -317,6 +317,7 @@ func listRemoteWorkers(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("failed to add auth headers: %w", err)
 	}
 
+	req.Header.Set("User-Agent", userAgent())
 	client := &http.Client{Timeout: 30 * time.Second}
 	resp, err := client.Do(req)
 	if err != nil {
@@ -418,6 +419,7 @@ func getRemoteWorker(taskName string, refresh bool) (string, string, error) {
 		return "", "", fmt.Errorf("failed to add auth headers: %w", err)
 	}
 
+	req.Header.Set("User-Agent", userAgent())
 	client := &http.Client{Timeout: 30 * time.Second}
 	resp, err := client.Do(req)
 	if err != nil {
@@ -508,7 +510,7 @@ func exchangeKeySecretForToken(key, secret string) (string, error) {
 		serverUrl += "/api"
 	}
 
-	httpSettings := settings.NewHttpSettings(serverUrl)
+	httpSettings := newConductorHTTPSettings(serverUrl)
 	authSettings := settings.NewAuthenticationSettings(key, secret)
 
 	//nolint:bodyclose // The Conductor SDK consumes and closes the response body.

@@ -153,7 +153,7 @@ var rootCmd = &cobra.Command{
 			configuredServerURL += "/api"
 		}
 
-		httpSettings := settings.NewHttpSettings(configuredServerURL)
+		httpSettings := newConductorHTTPSettings(configuredServerURL)
 
 		var apiClient *client.APIClient
 		var agentTokens transport.TokenProvider
@@ -214,8 +214,9 @@ var rootCmd = &cobra.Command{
 		// endpoints are not part of the conductor-go SDK. agentTokens is nil when no
 		// credentials are configured (anonymous access).
 		internal.SetTransport(transport.Config{
-			BaseURL: configuredServerURL,
-			Tokens:  agentTokens,
+			BaseURL:   configuredServerURL,
+			Tokens:    agentTokens,
+			UserAgent: userAgent(),
 		})
 
 		return nil
