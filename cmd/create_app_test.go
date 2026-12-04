@@ -42,6 +42,15 @@ func TestResolveLoginTarget(t *testing.T) {
 		{"acme.orkesconductor.com", "https://acme.orkesconductor.com/api", "https://acme.orkesconductor.com"},
 		{"https://acme.orkesconductor.com/api", "https://acme.orkesconductor.com/api", "https://acme.orkesconductor.com"},
 		{"https://host.example/conductor/api/", "https://host.example/conductor/api", "https://host.example"},
+		// A UI page pasted from the address bar: the path is not the API.
+		{"https://acme.orkesconductor.com/executions", "https://acme.orkesconductor.com/api", "https://acme.orkesconductor.com"},
+		{"https://acme.orkesconductor.com/workflowDef/my_flow?x=1", "https://acme.orkesconductor.com/api", "https://acme.orkesconductor.com"},
+		// Normalized like the browser's Origin header, which the callback compares exactly.
+		{"HTTPS://Acme.OrkesConductor.com", "https://acme.orkesconductor.com/api", "https://acme.orkesconductor.com"},
+		{"https://acme.orkesconductor.com:443/api", "https://acme.orkesconductor.com/api", "https://acme.orkesconductor.com"},
+		{"http://localhost:80", "http://localhost/api", "http://localhost"},
+		{"http://localhost:5001", "http://localhost:5001/api", "http://localhost:5001"},
+		{"http://[::1]:8080", "http://[::1]:8080/api", "http://[::1]:8080"},
 	}
 	for _, c := range cases {
 		got, err := resolveLoginTarget(c.in)
@@ -651,6 +660,20 @@ func TestCheckNotOSS(t *testing.T) {
 	for _, status := range []int{http.StatusUnauthorized, http.StatusForbidden, http.StatusInternalServerError, http.StatusBadGateway} {
 		t.Run("not OSS "+http.StatusText(status), func(t *testing.T) {
 			srv := orkesServer(t, status, http.StatusOK, "")
+			if err := checkNotOSS(srv.URL + "/api"); err != nil {
+				t.Fatalf("got %v", err)
+			}
+		})
+	}
+	// A UI or proxy answering with HTML (e.g. an SPA fallback) is not OSS.
+	for _, status := range []int{http.StatusOK, http.StatusNotFound} {
+		t.Run("HTML "+http.StatusText(status), func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "text/html; charset=utf-8")
+				w.WriteHeader(status)
+				fmt.Fprint(w, "<!doctype html><div id=root></div>")
+			}))
+			defer srv.Close()
 			if err := checkNotOSS(srv.URL + "/api"); err != nil {
 				t.Fatalf("got %v", err)
 			}

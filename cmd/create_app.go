@@ -128,8 +128,14 @@ type loginTarget struct {
 	Host     string
 }
 
-// resolveLoginTarget accepts a root URL, a UI URL or an API URL. A bare root
-// gets /api; an existing path is kept as the API base.
+// resolveLoginTarget accepts a root URL, a UI URL or an API URL. A path ending
+// in /api is kept as the API base (servers mounted under a prefix); any other
+// path, such as a UI page pasted from the address bar, is dropped and the API
+// base is <origin>/api.
+//
+// The origin is normalized the way browsers send it in the Origin header
+// (lowercase host, no default port), because the callback compares the two
+// exactly.
 func resolveLoginTarget(raw string) (loginTarget, error) {
 	raw = strings.TrimSpace(raw)
 	if !strings.Contains(raw, "://") {
@@ -139,16 +145,27 @@ func resolveLoginTarget(raw string) (loginTarget, error) {
 	if err != nil || u.Host == "" {
 		return loginTarget{}, fmt.Errorf("invalid server URL %q", raw)
 	}
-	if u.Scheme != "https" && u.Scheme != "http" {
+	scheme := strings.ToLower(u.Scheme)
+	if scheme != "https" && scheme != "http" {
 		return loginTarget{}, fmt.Errorf("server URL must be http or https: %q", raw)
 	}
-	origin := u.Scheme + "://" + u.Host
-	path := strings.TrimRight(u.Path, "/")
+	host := strings.ToLower(u.Hostname())
+	if host == "" {
+		return loginTarget{}, fmt.Errorf("invalid server URL %q", raw)
+	}
+	hostport := host
+	if strings.Contains(host, ":") {
+		hostport = "[" + host + "]" // IPv6 literal
+	}
+	if port := u.Port(); port != "" && !(scheme == "https" && port == "443") && !(scheme == "http" && port == "80") {
+		hostport = net.JoinHostPort(host, port)
+	}
+	origin := scheme + "://" + hostport
 	api := origin + "/api"
-	if path != "" {
+	if path := strings.TrimRight(u.Path, "/"); strings.HasSuffix(path, "/api") {
 		api = origin + path
 	}
-	return loginTarget{APIURL: api, UIOrigin: origin, Host: u.Hostname()}, nil
+	return loginTarget{APIURL: api, UIOrigin: origin, Host: host}, nil
 }
 
 // defaultLoginProfile names the profile after the server: "developer" for
@@ -580,6 +597,11 @@ func checkNotOSS(apiURL string) error {
 		return nil
 	}
 	resp.Body.Close()
+	// An HTML answer is a UI or a proxy, not the Conductor API: it says
+	// nothing about OSS, so leave the decision to the context.js check.
+	if strings.HasPrefix(strings.ToLower(resp.Header.Get("Content-Type")), "text/html") {
+		return nil
+	}
 	switch resp.StatusCode {
 	case http.StatusOK, http.StatusNoContent, http.StatusNotFound:
 		return &createAppError{Code: "oss_server", Detail: ossServerDetail, Hint: fmt.Sprintf(
