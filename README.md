@@ -408,15 +408,41 @@ conductor integration <command> [arguments] [flags]
 | `get <name>` | Show connection metadata and configured field names |
 | `operations --type <type>` | List operations offered by an integration type |
 | `operations [connection]` | List operations for the named saved connection |
-| `create [json_payload]` | Create a connection from JSON, a file (`--file`), or stdin |
+| `create [json_payload]` | Create a connection from JSON, a file (`--file`), stdin, or interactively (`--interactive`) |
 | `update <name> [json_payload]` | Update the description, enabled state, or individual configuration fields from JSON, a file (`--file`), or stdin |
 | `delete <name>` | Delete a saved connection |
+| `models <name>` | List the models registered under an AI model connection (`--available` lists the models its key offers) |
+| `add-model <name> --model <id>` | Register models under an AI model connection (`--model` is repeatable) |
 
 Use `--name "<operation>"` with either form of `operations` to inspect the operation’s input and output schemas.
 
 `types` and `list` print a table by default. Pass `--json` or `--csv` for structured output. Configuration and operation schemas are JSON.
 
 For `create`, supply a JSON object with `name`, `type`, `enabled`, `description`, and `configuration`. If `category` is omitted or empty, the CLI uses the category registered for that provider type. Use `type-config` to discover the configuration fields. For `create` and `update`, use an environment variable as the entire value of a configuration field, for example `"api_key": "$.env.SERVICE_API_KEY"`. The CLI reads the variable from its environment and sends its value as a string. An unset or empty variable stops the command. The following names are reserved for Conductor authentication: `CONDUCTOR_KEY`, `CONDUCTOR_AUTH_KEY`, `CONDUCTOR_AUTH_SECRET`, `CONDUCTOR_AUTH_TOKEN`, `CONDUCTOR_ACCESS_KEY_ID`, and `CONDUCTOR_ACCESS_KEY_SECRET`. Other names, including `CONDUCTOR_INTEGRATED_APPS_STRIPE_KEY`, are supported. To rotate a credential, set the new value and run `update` again.
+
+**Interactive create.** `create --interactive` (`-i`) asks for everything instead of reading JSON. Running `create` in a terminal with no JSON and no `--file` does the same. It asks for:
+- the provider type, unless you pass `--type`;
+- the connection name, which defaults to the type (or pass `--name`);
+- each configuration field the provider declares. Secret fields use a hidden prompt.
+
+For an AI model provider, it then lists the models the key offers and adds the ones you pick. Prompts go to stderr, and stdout gets the same JSON result as the other forms.
+
+| Flag | Effect |
+|------|--------|
+| `--type <type>` | Provider type, e.g. `anthropic`, `openai`, `aws_bedrock_anthropic` |
+| `--name <name>` | Connection name; for an AI model provider, this is the `llmProvider` value in an LLM task |
+| `--description <text>` | Description |
+| `--set field=value` | Preset a non-secret field (repeatable). Secret fields are refused here |
+| `--advanced` | Also ask for optional fields |
+| `--model <id>` | AI model providers: add these models instead of choosing from a list (repeatable) |
+
+Setting any of these flags turns on interactive mode, so they can't be combined with JSON or `--file`. Interactive mode needs a terminal. In scripts, pass JSON with secrets as `$.env.VAR`.
+
+```bash
+conductor integration create -i
+conductor integration create -i --type anthropic --model claude-sonnet-4-6
+conductor integration create -i --type aws_bedrock_anthropic --set connectionType=EXTERNAL_ROLE --set region=us-east-1
+```
 
 ---
 
