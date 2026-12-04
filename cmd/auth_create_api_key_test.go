@@ -179,7 +179,7 @@ func TestLoginCallback(t *testing.T) {
 		if res.Err != "access_denied" {
 			t.Fatalf("got %+v", res)
 		}
-		if got := browserError(res).Error(); got != "create-app failed (denied): access was denied in the browser" {
+		if got := browserError(res).Error(); got != "create-api-key failed (denied): access was denied in the browser" {
 			t.Fatalf("got %q", got)
 		}
 	})
@@ -189,7 +189,7 @@ func TestLoginCallback(t *testing.T) {
 		postCallback(h, "null", neturl.Values{"state": {"s3cr3t-state"}, "error": {"key_create_failed"},
 			"error_description": {"403 Forbidden\nnot allowed"}})
 		got := browserError(<-h.results).Error()
-		want := `create-app failed (approval_failed): the browser reported "key_create_failed" (the server didn't create an access key for the application): 403 Forbidden not allowed`
+		want := `create-api-key failed (approval_failed): the browser reported "key_create_failed" (the server didn't create an access key for the application): 403 Forbidden not allowed`
 		if got != want {
 			t.Fatalf("got %q", got)
 		}
@@ -200,7 +200,7 @@ func TestLoginCallback(t *testing.T) {
 		if rec := postCallback(h, "null", neturl.Values{"state": {"s3cr3t-state"}}); rec.Code != http.StatusBadRequest {
 			t.Fatalf("got %d", rec.Code)
 		}
-		if got := browserError(<-h.results).Error(); !strings.HasPrefix(got, "create-app failed (missing_key): ") {
+		if got := browserError(<-h.results).Error(); !strings.HasPrefix(got, "create-api-key failed (missing_key): ") {
 			t.Fatalf("got %q", got)
 		}
 	})
@@ -391,7 +391,7 @@ func TestSaveVerifiedProfileRejectedKeyKeepsExistingProfile(t *testing.T) {
 		t.Fatal("expected an error")
 	}
 	msg := err.Error()
-	if !strings.HasPrefix(msg, "create-app failed (key_rejected): ") || !strings.Contains(msg, `the existing profile "acme" was kept unchanged`) {
+	if !strings.HasPrefix(msg, "create-api-key failed (key_rejected): ") || !strings.Contains(msg, `the existing profile "acme" was kept unchanged`) {
 		t.Fatalf("got %q", msg)
 	}
 	if strings.Contains(msg, "\n") {
@@ -487,9 +487,9 @@ func TestCheckLoginKeyAgainstServer(t *testing.T) {
 	}
 }
 
-func TestCreateAppErrorFormat(t *testing.T) {
-	e := &createAppError{Code: "timeout", Detail: "no answer from the browser after 5m0s", Hint: "hint"}
-	if got := e.Error(); got != "create-app failed (timeout): no answer from the browser after 5m0s\nhint" {
+func TestCreateAPIKeyErrorFormat(t *testing.T) {
+	e := &createAPIKeyError{Code: "timeout", Detail: "no answer from the browser after 5m0s", Hint: "hint"}
+	if got := e.Error(); got != "create-api-key failed (timeout): no answer from the browser after 5m0s\nhint" {
 		t.Fatalf("got %q", got)
 	}
 	if got := oneLine("a\n  b\tc"); got != "a b c" {
@@ -510,20 +510,23 @@ func TestValidAppName(t *testing.T) {
 	}
 }
 
-func TestCreateAppCommandShape(t *testing.T) {
-	if createAppCmd.Use != "create-app" {
-		t.Fatalf("Use = %q", createAppCmd.Use)
+func TestCreateAPIKeyCommandShape(t *testing.T) {
+	if createAPIKeyCmd.Use != "create-api-key" {
+		t.Fatalf("Use = %q", createAPIKeyCmd.Use)
 	}
-	f := createAppCmd.Flags().Lookup("name")
+	f := createAPIKeyCmd.Flags().Lookup("name")
 	if f == nil || f.DefValue != defaultAppName || defaultAppName != "default_app" {
 		t.Fatalf("--name flag default: %+v", f)
 	}
-	if !localOnlyCommands["create-app"] || localOnlyCommands["login"] {
-		t.Fatal("create-app must be local-only and login gone")
+	if createAPIKeyCmd.Parent() != authCmd || authCmd.Parent() != rootCmd {
+		t.Fatal("create-api-key must be `conductor auth create-api-key`")
 	}
-	// create-app's failures are one line; other commands keep their usage.
-	if !createAppCmd.SilenceUsage || rootCmd.SilenceUsage || workflowCmd.SilenceUsage {
-		t.Fatal("SilenceUsage must be set on create-app only")
+	if !localOnlyCommands["auth"] || localOnlyCommands["create-app"] || localOnlyCommands["login"] {
+		t.Fatal("auth must be local-only; create-app and login gone")
+	}
+	// create-api-key's failures are one line; other commands keep their usage.
+	if !createAPIKeyCmd.SilenceUsage || rootCmd.SilenceUsage || workflowCmd.SilenceUsage {
+		t.Fatal("SilenceUsage must be set on create-api-key only")
 	}
 }
 
@@ -555,7 +558,7 @@ func contextJSServer(t *testing.T, status int, body string) *httptest.Server {
 	return orkesServer(t, http.StatusUnauthorized, status, body)
 }
 
-const noApprovalPageLine = "create-app failed (no_approval_page): this Conductor server doesn't offer CLI sign-in; create an access key in Access Control → Applications"
+const noApprovalPageLine = "create-api-key failed (no_approval_page): this Conductor server doesn't offer CLI sign-in; create an access key in Access Control → Applications"
 
 func TestCheckCLIApproval(t *testing.T) {
 	pass := []struct{ name, body string }{
@@ -640,9 +643,9 @@ func TestCheckCLIApproval(t *testing.T) {
 
 func withCheckTimeout(t *testing.T, d time.Duration) {
 	t.Helper()
-	old := createAppCheckTimeout
-	createAppCheckTimeout = d
-	t.Cleanup(func() { createAppCheckTimeout = old })
+	old := createAPIKeyCheckTimeout
+	createAPIKeyCheckTimeout = d
+	t.Cleanup(func() { createAPIKeyCheckTimeout = old })
 }
 
 func TestCheckNotOSS(t *testing.T) {
@@ -651,7 +654,7 @@ func TestCheckNotOSS(t *testing.T) {
 			srv := orkesServer(t, status, http.StatusOK, "")
 			err := checkNotOSS(srv.URL + "/api")
 			if err == nil || !strings.HasPrefix(err.Error(),
-				"create-app failed (oss_server): this is open-source Conductor; it needs no access key\n") {
+				"create-api-key failed (oss_server): this is open-source Conductor; it needs no access key\n") {
 				t.Fatalf("got %v", err)
 			}
 		})
@@ -699,16 +702,16 @@ func TestCheckNotOSS(t *testing.T) {
 	})
 }
 
-// runCreateAppAgainst runs create-app against server with the listener and the
+// runCreateAPIKeyAgainst runs create-api-key against server with the listener and the
 // browser replaced by recorders. It returns the error, whether each started,
 // and the URL the browser was asked to open.
-func runCreateAppAgainst(t *testing.T, server string, name ...string) (err error, listened, opened bool, openedURL string) {
+func runCreateAPIKeyAgainst(t *testing.T, server string, name ...string) (err error, listened, opened bool, openedURL string) {
 	t.Helper()
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("USERPROFILE", os.Getenv("HOME"))
-	oldListen, oldOpen, oldTimeout, oldName := loginListen, openBrowser, loginTimeout, createAppName
+	oldListen, oldOpen, oldTimeout, oldName := loginListen, openBrowser, loginTimeout, apiKeyAppName
 	t.Cleanup(func() {
-		loginListen, openBrowser, loginTimeout, createAppName = oldListen, oldOpen, oldTimeout, oldName
+		loginListen, openBrowser, loginTimeout, apiKeyAppName = oldListen, oldOpen, oldTimeout, oldName
 	})
 	loginListen = func(network, addr string) (net.Listener, error) {
 		listened = true
@@ -717,11 +720,11 @@ func runCreateAppAgainst(t *testing.T, server string, name ...string) (err error
 	openBrowser = func(u string) error { opened = true; openedURL = u; return nil }
 	loginTimeout = 10 * time.Millisecond
 
-	c := &cobra.Command{Use: "create-app", RunE: runCreateApp}
+	c := &cobra.Command{Use: "create-api-key", RunE: runCreateAPIKey}
 	c.SetContext(context.Background())
 	c.Flags().String("server", "", "")
 	c.Flags().String("profile", "", "")
-	c.Flags().StringVar(&createAppName, "name", defaultAppName, "")
+	c.Flags().StringVar(&apiKeyAppName, "name", defaultAppName, "")
 	if err := c.Flags().Set("server", server); err != nil {
 		t.Fatal(err)
 	}
@@ -730,11 +733,11 @@ func runCreateAppAgainst(t *testing.T, server string, name ...string) (err error
 			t.Fatal(err)
 		}
 	}
-	err = runCreateApp(c, nil)
+	err = runCreateAPIKey(c, nil)
 	return err, listened, opened, openedURL
 }
 
-func TestCreateAppStopsBeforeListenerAndBrowserWithoutCLIApproval(t *testing.T) {
+func TestCreateAPIKeyStopsBeforeListenerAndBrowserWithoutCLIApproval(t *testing.T) {
 	for name, body := range map[string]string{
 		"false":                  `window.conductor = {"CLI_APPROVAL": false};`,
 		"missing":                `window.conductor = {};`,
@@ -742,7 +745,7 @@ func TestCreateAppStopsBeforeListenerAndBrowserWithoutCLIApproval(t *testing.T) 
 	} {
 		t.Run(name, func(t *testing.T) {
 			srv := contextJSServer(t, http.StatusOK, body)
-			err, listened, opened, _ := runCreateAppAgainst(t, srv.URL+"/api")
+			err, listened, opened, _ := runCreateAPIKeyAgainst(t, srv.URL+"/api")
 			if err == nil || !strings.HasPrefix(err.Error(), noApprovalPageLine) {
 				t.Fatalf("got %v", err)
 			}
@@ -753,11 +756,11 @@ func TestCreateAppStopsBeforeListenerAndBrowserWithoutCLIApproval(t *testing.T) 
 	}
 }
 
-func TestCreateAppStopsBeforeListenerAndBrowserOnOSS(t *testing.T) {
+func TestCreateAPIKeyStopsBeforeListenerAndBrowserOnOSS(t *testing.T) {
 	// Even with CLI_APPROVAL true, an API that answers without credentials is OSS.
 	srv := orkesServer(t, http.StatusNotFound, http.StatusOK, `window.conductor = {"CLI_APPROVAL": "true"};`)
-	err, listened, opened, _ := runCreateAppAgainst(t, srv.URL)
-	if err == nil || !strings.HasPrefix(err.Error(), "create-app failed (oss_server): ") {
+	err, listened, opened, _ := runCreateAPIKeyAgainst(t, srv.URL)
+	if err == nil || !strings.HasPrefix(err.Error(), "create-api-key failed (oss_server): ") {
 		t.Fatalf("got %v", err)
 	}
 	if listened || opened {
@@ -765,11 +768,11 @@ func TestCreateAppStopsBeforeListenerAndBrowserOnOSS(t *testing.T) {
 	}
 }
 
-func TestCreateAppOpensTheApprovalPage(t *testing.T) {
+func TestCreateAPIKeyOpensTheApprovalPage(t *testing.T) {
 	srv := contextJSServer(t, http.StatusOK, `window.conductor = {"CLI_APPROVAL": "true"};`)
-	err, listened, opened, openedURL := runCreateAppAgainst(t, srv.URL)
+	err, listened, opened, openedURL := runCreateAPIKeyAgainst(t, srv.URL)
 	// It gets as far as waiting for the browser, which never answers here.
-	if err == nil || !strings.HasPrefix(err.Error(), "create-app failed (timeout): ") {
+	if err == nil || !strings.HasPrefix(err.Error(), "create-api-key failed (timeout): ") {
 		t.Fatalf("got %v", err)
 	}
 	if strings.Contains(err.Error(), "setup=key") || !strings.Contains(err.Error(), "Access Control → Applications") {
@@ -812,7 +815,7 @@ func captureStdout(t *testing.T, f func()) string {
 	return <-out
 }
 
-func TestCreateAppNamesTheApplicationBeforeTheBrowser(t *testing.T) {
+func TestCreateAPIKeyNamesTheApplicationBeforeTheBrowser(t *testing.T) {
 	for _, c := range []struct {
 		name string
 		args []string
@@ -826,7 +829,7 @@ func TestCreateAppNamesTheApplicationBeforeTheBrowser(t *testing.T) {
 			srv := contextJSServer(t, http.StatusOK, `window.conductor = {"CLI_APPROVAL": "true"};`)
 			var openedURL string
 			out := captureStdout(t, func() {
-				_, _, _, openedURL = runCreateAppAgainst(t, srv.URL, c.args...)
+				_, _, _, openedURL = runCreateAPIKeyAgainst(t, srv.URL, c.args...)
 			})
 			at := strings.Index(out, c.want)
 			if at < 0 || strings.Count(out, "Application: ") != 1 {
@@ -846,24 +849,24 @@ func TestCreateAppNamesTheApplicationBeforeTheBrowser(t *testing.T) {
 	}
 }
 
-func TestCreateAppHelpExampleShowsName(t *testing.T) {
-	if !strings.Contains(createAppCmd.Example, "conductor create-app --name default_app") {
-		t.Fatalf("Example: %s", createAppCmd.Example)
+func TestCreateAPIKeyHelpExampleShowsName(t *testing.T) {
+	if !strings.Contains(createAPIKeyCmd.Example, "conductor auth create-api-key --name default_app") {
+		t.Fatalf("Example: %s", createAPIKeyCmd.Example)
 	}
 }
 
 func TestBrowserErrorCodes(t *testing.T) {
 	for _, c := range []struct{ code, desc, want string }{
-		{"access_denied", "", "create-app failed (denied): access was denied in the browser"},
-		{"denied", "", "create-app failed (denied): access was denied in the browser"},
-		{"missing_key", "", "create-app failed (missing_key): the browser answered without a key"},
+		{"access_denied", "", "create-api-key failed (denied): access was denied in the browser"},
+		{"denied", "", "create-api-key failed (denied): access was denied in the browser"},
+		{"missing_key", "", "create-api-key failed (missing_key): the browser answered without a key"},
 		{"role_assign_failed", "403 Forbidden",
-			`create-app failed (approval_failed): the browser reported "role_assign_failed" (your account couldn't add roles to the application; ask an admin, or use an existing key): 403 Forbidden`},
-		{"app_create_failed", "", `create-app failed (approval_failed): the browser reported "app_create_failed" (your account couldn't create the application; ask an admin, or use an existing key)`},
-		{"key_create_failed", "", `create-app failed (approval_failed): the browser reported "key_create_failed" (the server didn't create an access key for the application)`},
-		{"access_management_disabled", "", `create-app failed (approval_failed): the browser reported "access_management_disabled" (access management (applications and access keys) is turned off on this server; ask an admin)`},
-		{"unauthorized", "", `create-app failed (approval_failed): the browser reported "unauthorized" (the browser session isn't signed in or has expired; sign in and run create-app again)`},
-		{"something_new", "x", `create-app failed (approval_failed): the browser reported "something_new": x`},
+			`create-api-key failed (approval_failed): the browser reported "role_assign_failed" (your account couldn't add roles to the application; ask an admin, or use an existing key): 403 Forbidden`},
+		{"app_create_failed", "", `create-api-key failed (approval_failed): the browser reported "app_create_failed" (your account couldn't create the application; ask an admin, or use an existing key)`},
+		{"key_create_failed", "", `create-api-key failed (approval_failed): the browser reported "key_create_failed" (the server didn't create an access key for the application)`},
+		{"access_management_disabled", "", `create-api-key failed (approval_failed): the browser reported "access_management_disabled" (access management (applications and access keys) is turned off on this server; ask an admin)`},
+		{"unauthorized", "", `create-api-key failed (approval_failed): the browser reported "unauthorized" (the browser session isn't signed in or has expired; sign in and run 'conductor auth create-api-key' again)`},
+		{"something_new", "x", `create-api-key failed (approval_failed): the browser reported "something_new": x`},
 	} {
 		t.Run(c.code, func(t *testing.T) {
 			if got := browserError(loginResult{Err: c.code, ErrDetail: c.desc}).Error(); got != c.want {
@@ -873,29 +876,29 @@ func TestBrowserErrorCodes(t *testing.T) {
 	}
 }
 
-// Fang styles errors into a padded block; create-app's must stay plain so the first line is exact.
-func TestCreateAppErrorHandlerPrintsPlainFirstLine(t *testing.T) {
+// Fang styles errors into a padded block; create-api-key's must stay plain so the first line is exact.
+func TestCreateAPIKeyErrorHandlerPrintsPlainFirstLine(t *testing.T) {
 	for _, tc := range []struct {
 		label string
 		err   error
 		want  string
 	}{
-		{"plain", createAppFail("invalid_name", "bad %q", "x!"), "Error: create-app failed (invalid_name): bad \"x!\"\n"},
-		{"with hint", &createAppError{Code: "timeout", Detail: "no answer", Hint: "Run it again."},
-			"Error: create-app failed (timeout): no answer\nRun it again.\n"},
-		{"wrapped", fmt.Errorf("context: %w", createAppFail("denied", "access was denied")),
-			"Error: create-app failed (denied): access was denied\n"},
+		{"plain", createAPIKeyFail("invalid_name", "bad %q", "x!"), "Error: create-api-key failed (invalid_name): bad \"x!\"\n"},
+		{"with hint", &createAPIKeyError{Code: "timeout", Detail: "no answer", Hint: "Run it again."},
+			"Error: create-api-key failed (timeout): no answer\nRun it again.\n"},
+		{"wrapped", fmt.Errorf("context: %w", createAPIKeyFail("denied", "access was denied")),
+			"Error: create-api-key failed (denied): access was denied\n"},
 	} {
 		t.Run(tc.label, func(t *testing.T) {
 			var out bytes.Buffer
-			createAppErrorHandler(&out, fang.Styles{}, tc.err)
+			createAPIKeyErrorHandler(&out, fang.Styles{}, tc.err)
 			if out.String() != tc.want {
 				t.Fatalf("got  %q\nwant %q", out.String(), tc.want)
 			}
 		})
 	}
 	var out bytes.Buffer
-	createAppErrorHandler(&out, fang.Styles{}, errors.New("workflow not found"))
+	createAPIKeyErrorHandler(&out, fang.Styles{}, errors.New("workflow not found"))
 	if strings.HasPrefix(out.String(), "Error: ") || !strings.Contains(out.String(), "workflow not found") {
 		t.Fatalf("other errors must keep Fang's rendering: %q", out.String())
 	}

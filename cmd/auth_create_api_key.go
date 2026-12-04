@@ -56,11 +56,18 @@ const (
 var (
 	loginNoBrowser bool
 	loginTimeout   time.Duration
-	createAppName  string
+	apiKeyAppName  string
 )
 
-var createAppCmd = &cobra.Command{
-	Use:   "create-app",
+// authCmd groups the commands that give the CLI credentials for a server.
+var authCmd = &cobra.Command{
+	Use:     "auth",
+	Short:   "Get credentials for a Conductor server",
+	GroupID: "config",
+}
+
+var createAPIKeyCmd = &cobra.Command{
+	Use:   "create-api-key",
 	Short: "Create an application access key from the browser and save it as a profile",
 	Long: `Sign in to an Orkes Conductor server from your browser, create (or reuse) an
 application and an access key for it, and save that key as a CLI profile.
@@ -74,9 +81,9 @@ saves ~/.conductor-cli/config-<profile>.yaml.
 
 It works on Orkes Conductor servers that offer CLI sign-in. Before opening
 anything it checks the server:
-  - open-source Conductor needs no key: "create-app failed (oss_server)"
+  - open-source Conductor needs no key: "create-api-key failed (oss_server)"
   - CLI_APPROVAL isn't true in <server>/context.js:
-    "create-app failed (no_approval_page)". Create a key under Access Control
+    "create-api-key failed (no_approval_page)". Create a key under Access Control
     -> Applications instead and run 'conductor config save'.
 
 The browser and the CLI must run on the same computer. Otherwise (SSH, a
@@ -88,19 +95,18 @@ Without --server it asks for one, defaulting to Developer Edition
 Developer Edition, else the first label of the host (acme for
 acme.orkesconductor.com).`,
 	Example: `  # Developer Edition, application "default_app" (the default --name)
-  conductor create-app --name default_app
+  conductor auth create-api-key --name default_app
 
   # Another server, saved as profile "acme"
-  conductor create-app --server https://acme.orkesconductor.com --name default_app
+  conductor auth create-api-key --server https://acme.orkesconductor.com --name default_app
 
   # Name the application and the profile yourself, then use it
-  conductor create-app --server https://acme.orkesconductor.com --name billing-agent --profile prod
+  conductor auth create-api-key --server https://acme.orkesconductor.com --name billing-agent --profile prod
   conductor --profile prod workflow list`,
-	GroupID: "config",
-	Args:    cobra.NoArgs,
-	// Failures are one "create-app failed (<code>): …" line; usage would bury it.
+	Args: cobra.NoArgs,
+	// Failures are one "create-api-key failed (<code>): …" line; usage would bury it.
 	SilenceUsage: true,
-	RunE:         runCreateApp,
+	RunE:         runCreateAPIKey,
 }
 
 const defaultAppName = "default_app"
@@ -110,7 +116,7 @@ var appNamePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9 _.-]{0,63}$`)
 
 func validAppName(name string) bool { return appNamePattern.MatchString(name) }
 
-// applicationLine names the application create-app will use, printed on every
+// applicationLine names the application create-api-key will use, printed on every
 // run before the browser opens. The --name hint is shown only when the user
 // didn't pick a name.
 func applicationLine(name string, chosen bool) string {
@@ -189,28 +195,28 @@ func newLoginState() (string, error) {
 	return base64.RawURLEncoding.EncodeToString(b), nil
 }
 
-// createAppError is how every create-app failure is reported: one stable first
-// line, "create-app failed (<code>): <detail>", optionally followed by hint
+// createAPIKeyError is how every create-api-key failure is reported: one stable first
+// line, "create-api-key failed (<code>): <detail>", optionally followed by hint
 // lines. Skills and agents match on the code.
-type createAppError struct {
+type createAPIKeyError struct {
 	Code   string
 	Detail string
 	Hint   string
 }
 
-func (e *createAppError) Error() string {
-	s := fmt.Sprintf("create-app failed (%s): %s", e.Code, e.Detail)
+func (e *createAPIKeyError) Error() string {
+	s := fmt.Sprintf("create-api-key failed (%s): %s", e.Code, e.Detail)
 	if e.Hint != "" {
 		s += "\n" + e.Hint
 	}
 	return s
 }
 
-// createAppErrorHandler prints a create-app failure as plain text, so its first line is exactly
-// "Error: create-app failed (<code>): <detail>" whether or not stderr is a terminal. Every other
+// createAPIKeyErrorHandler prints a create-api-key failure as plain text, so its first line is exactly
+// "Error: create-api-key failed (<code>): <detail>" whether or not stderr is a terminal. Every other
 // error goes to Fang's default handler unchanged.
-func createAppErrorHandler(w io.Writer, styles fang.Styles, err error) {
-	var appErr *createAppError
+func createAPIKeyErrorHandler(w io.Writer, styles fang.Styles, err error) {
+	var appErr *createAPIKeyError
 	if errors.As(err, &appErr) {
 		fmt.Fprintln(w, "Error: "+appErr.Error())
 		return
@@ -218,8 +224,8 @@ func createAppErrorHandler(w io.Writer, styles fang.Styles, err error) {
 	fang.DefaultErrorHandler(w, styles, err)
 }
 
-func createAppFail(code, format string, a ...interface{}) error {
-	return &createAppError{Code: code, Detail: fmt.Sprintf(format, a...)}
+func createAPIKeyFail(code, format string, a ...interface{}) error {
+	return &createAPIKeyError{Code: code, Detail: fmt.Sprintf(format, a...)}
 }
 
 // oneLine flattens text from the browser or a server so it can't break the
@@ -374,7 +380,7 @@ func (c *loginCallback) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		c.mu.Lock()
 		c.wrongState++
 		c.mu.Unlock()
-		writeLoginPage(w, http.StatusForbidden, "Wrong sign-in link", "This link was not opened by this CLI. Run conductor create-app again.")
+		writeLoginPage(w, http.StatusForbidden, "Wrong sign-in link", "This link was not opened by this CLI. Run conductor auth create-api-key again.")
 		return
 	}
 	if !c.claim() {
@@ -450,16 +456,16 @@ var approvalSteps = map[string]string{
 	"role_assign_failed":         "your account couldn't add roles to the application; ask an admin, or use an existing key",
 	"key_create_failed":          "the server didn't create an access key for the application",
 	"access_management_disabled": "access management (applications and access keys) is turned off on this server; ask an admin",
-	"unauthorized":               "the browser session isn't signed in or has expired; sign in and run create-app again",
+	"unauthorized":               "the browser session isn't signed in or has expired; sign in and run 'conductor auth create-api-key' again",
 }
 
 // browserError turns an error the page posted into the CLI's failure.
 func browserError(res loginResult) error {
 	switch {
 	case isDenied(res.Err):
-		return createAppFail("denied", "access was denied in the browser")
+		return createAPIKeyFail("denied", "access was denied in the browser")
 	case res.Err == "missing_key":
-		return createAppFail("missing_key", "the browser answered without a key")
+		return createAPIKeyFail("missing_key", "the browser answered without a key")
 	}
 	detail := "the browser reported " + strconv.Quote(res.Err)
 	if why, ok := approvalSteps[res.Err]; ok {
@@ -468,7 +474,7 @@ func browserError(res loginResult) error {
 	if res.ErrDetail != "" {
 		detail += ": " + res.ErrDetail
 	}
-	return createAppFail("approval_failed", "%s", detail)
+	return createAPIKeyFail("approval_failed", "%s", detail)
 }
 
 // checkLoginKey exchanges the key for a token at <api>/token. A var so tests
@@ -505,7 +511,7 @@ func saveVerifiedProfile(dir, profileName, apiURL, keyID, keySecret string) (str
 		kept = fmt.Sprintf("the existing profile %q was kept unchanged", profileName)
 	}
 	if err := checkLoginKey(apiURL, keyID, keySecret); err != nil {
-		return "", createAppFail("key_rejected", "the server rejected the new key %s at %s/token: %s; %s",
+		return "", createAPIKeyFail("key_rejected", "the server rejected the new key %s at %s/token: %s; %s",
 			keyID, apiURL, oneLine(err.Error()), kept)
 	}
 	if err := writeProfileAtomic(dir, path, map[string]string{
@@ -514,7 +520,7 @@ func saveVerifiedProfile(dir, profileName, apiURL, keyID, keySecret string) (str
 		"auth-key":    keyID,
 		"auth-secret": keySecret,
 	}); err != nil {
-		return "", createAppFail("save_failed", "could not write %s: %s; %s", path, oneLine(err.Error()), kept)
+		return "", createAPIKeyFail("save_failed", "could not write %s: %s; %s", path, oneLine(err.Error()), kept)
 	}
 	return path, nil
 }
@@ -527,7 +533,7 @@ func writeProfileAtomic(dir, path string, values map[string]string) error {
 	if err != nil {
 		return err
 	}
-	tmp, err := os.CreateTemp(dir, ".create-app-*.yaml")
+	tmp, err := os.CreateTemp(dir, ".create-api-key-*.yaml")
 	if err != nil {
 		return err
 	}
@@ -551,7 +557,7 @@ func writeProfileAtomic(dir, path string, values map[string]string) error {
 	return os.Rename(tmpName, path)
 }
 
-// openBrowser and loginListen are vars so tests can see whether create-app
+// openBrowser and loginListen are vars so tests can see whether create-api-key
 // got as far as opening a browser or a listener.
 var openBrowser = func(target string) error {
 	var c *exec.Cmd
@@ -574,9 +580,9 @@ const noApprovalPageDetail = "this Conductor server doesn't offer CLI sign-in; c
 // ossServerDetail is the stable detail of the oss_server failure.
 const ossServerDetail = "this is open-source Conductor; it needs no access key"
 
-// createAppCheckTimeout bounds each request create-app makes before opening a
+// createAPIKeyCheckTimeout bounds each request create-api-key makes before opening a
 // browser: the OSS probe and the context.js fetch.
-var createAppCheckTimeout = 5 * time.Second
+var createAPIKeyCheckTimeout = 5 * time.Second
 
 // ossProbePath does not exist on any server. Without credentials, OSS answers
 // it 404 (it has no auth layer) and Orkes answers 401 or 403. The same probe
@@ -592,7 +598,7 @@ func checkNotOSS(apiURL string) error {
 		return nil
 	}
 	req.Header.Set("Accept", "application/json")
-	resp, err := (&http.Client{Timeout: createAppCheckTimeout}).Do(req)
+	resp, err := (&http.Client{Timeout: createAPIKeyCheckTimeout}).Do(req)
 	if err != nil {
 		return nil
 	}
@@ -604,7 +610,7 @@ func checkNotOSS(apiURL string) error {
 	}
 	switch resp.StatusCode {
 	case http.StatusOK, http.StatusNoContent, http.StatusNotFound:
-		return &createAppError{Code: "oss_server", Detail: ossServerDetail, Hint: fmt.Sprintf(
+		return &createAPIKeyError{Code: "oss_server", Detail: ossServerDetail, Hint: fmt.Sprintf(
 			"Use it without auth, e.g.\n  conductor --server %s workflow list", apiURL)}
 	}
 	return nil
@@ -623,11 +629,11 @@ var cliApprovalPattern = regexp.MustCompile(`(?:^|[^\w$])["']?CLI_APPROVAL["']?\
 // line stays the same.
 func checkCLIApproval(uiOrigin string) error {
 	unconfirmed := func(format string, a ...interface{}) error {
-		return &createAppError{Code: "no_approval_page", Detail: noApprovalPageDetail,
+		return &createAPIKeyError{Code: "no_approval_page", Detail: noApprovalPageDetail,
 			Hint: "Couldn't confirm CLI sign-in: " + oneLine(fmt.Sprintf(format, a...))}
 	}
 	contextURL := uiOrigin + "/context.js"
-	client := &http.Client{Timeout: createAppCheckTimeout}
+	client := &http.Client{Timeout: createAPIKeyCheckTimeout}
 	resp, err := client.Get(contextURL)
 	if err != nil {
 		return unconfirmed("could not read %s: %s", contextURL, err.Error())
@@ -645,16 +651,16 @@ func checkCLIApproval(uiOrigin string) error {
 		return unconfirmed("%s has no CLI_APPROVAL setting", contextURL)
 	}
 	if string(m[1]) != "true" {
-		return createAppFail("no_approval_page", "%s", noApprovalPageDetail)
+		return createAPIKeyFail("no_approval_page", "%s", noApprovalPageDetail)
 	}
 	return nil
 }
 
 func stdinIsTerminal() bool { return term.IsTerminal(int(os.Stdin.Fd())) }
 
-func runCreateApp(cmd *cobra.Command, _ []string) error {
-	if !validAppName(createAppName) {
-		return createAppFail("invalid_name", "invalid --name %q: use 1-64 letters, digits, spaces, _ . or -, starting with a letter or digit", createAppName)
+func runCreateAPIKey(cmd *cobra.Command, _ []string) error {
+	if !validAppName(apiKeyAppName) {
+		return createAPIKeyFail("invalid_name", "invalid --name %q: use 1-64 letters, digits, spaces, _ . or -, starting with a letter or digit", apiKeyAppName)
 	}
 	// --server is the root's persistent flag; read it directly so a profile
 	// or CONDUCTOR_SERVER_URL never stands in for an explicit choice.
@@ -672,7 +678,7 @@ func runCreateApp(cmd *cobra.Command, _ []string) error {
 	}
 	target, err := resolveLoginTarget(serverInput)
 	if err != nil {
-		return createAppFail("invalid_server", "%s", err.Error())
+		return createAPIKeyFail("invalid_server", "%s", err.Error())
 	}
 	// Before any prompt, listener or browser: OSS needs no key, and only a
 	// server whose UI offers CLI sign-in can approve one.
@@ -689,24 +695,24 @@ func runCreateApp(cmd *cobra.Command, _ []string) error {
 	}
 	dir, err := cliconfig.Dir()
 	if err != nil {
-		return createAppFail("save_failed", "%s", err.Error())
+		return createAPIKeyFail("save_failed", "%s", err.Error())
 	}
 	if _, err := os.Stat(cliconfig.Resolve(dir, profileName)); err == nil && !yes {
 		if !stdinIsTerminal() {
-			return createAppFail("profile_exists", "profile %q already exists; pass --yes to replace it or --profile to pick another name", profileName)
+			return createAPIKeyFail("profile_exists", "profile %q already exists; pass --yes to replace it or --profile to pick another name", profileName)
 		}
 		if !confirm(fmt.Sprintf("Profile %q already exists. Replace it?", profileName)) {
-			return createAppFail("cancelled", "kept the existing profile %q", profileName)
+			return createAPIKeyFail("cancelled", "kept the existing profile %q", profileName)
 		}
 	}
 
 	state, err := newLoginState()
 	if err != nil {
-		return createAppFail("listen_failed", "%s", err.Error())
+		return createAPIKeyFail("listen_failed", "%s", err.Error())
 	}
 	ln, err := loginListen("tcp", "127.0.0.1:0")
 	if err != nil {
-		return createAppFail("listen_failed", "could not listen on 127.0.0.1: %s", err.Error())
+		return createAPIKeyFail("listen_failed", "could not listen on 127.0.0.1: %s", err.Error())
 	}
 	port := ln.Addr().(*net.TCPAddr).Port
 
@@ -724,11 +730,11 @@ func runCreateApp(cmd *cobra.Command, _ []string) error {
 	q := neturl.Values{}
 	q.Set("port", fmt.Sprint(port))
 	q.Set("state", state)
-	q.Set("app", createAppName)
+	q.Set("app", apiKeyAppName)
 	approveURL := target.UIOrigin + loginApprovePath + "?" + q.Encode()
 
-	fmt.Printf("Creating an access key for application %q on %s (profile %q).\n", createAppName, target.UIOrigin, profileName)
-	fmt.Println(applicationLine(createAppName, cmd.Flags().Changed("name")))
+	fmt.Printf("Creating an access key for application %q on %s (profile %q).\n", apiKeyAppName, target.UIOrigin, profileName)
+	fmt.Println(applicationLine(apiKeyAppName, cmd.Flags().Changed("name")))
 	if loginNoBrowser {
 		fmt.Printf("Open this link in a browser on this computer:\n  %s\n", approveURL)
 	} else {
@@ -750,14 +756,14 @@ func runCreateApp(cmd *cobra.Command, _ []string) error {
 		if n := callback.wrongStateCount(); n > 0 {
 			detail += fmt.Sprintf(" (%d callback(s) with the wrong state were ignored)", n)
 		}
-		return &createAppError{Code: "timeout", Detail: detail, Hint: fmt.Sprintf(
+		return &createAPIKeyError{Code: "timeout", Detail: detail, Hint: fmt.Sprintf(
 			"Is the browser on another computer, or did the page say CLI sign-in isn't enabled?\n"+
 				"Create an access key in Access Control → Applications on %s, then run\n"+
 				"  conductor config save --profile %s\n"+
 				"and enter %s, Enterprise, and the key id and secret",
 			target.UIOrigin, profileName, target.APIURL)}
 	case <-ctx.Done():
-		return createAppFail("interrupted", "stopped before the browser answered")
+		return createAPIKeyFail("interrupted", "stopped before the browser answered")
 	}
 	if res.Err != "" {
 		return browserError(res)
@@ -774,12 +780,12 @@ func runCreateApp(cmd *cobra.Command, _ []string) error {
 
 	app := res.AppName
 	if app == "" {
-		app = createAppName
+		app = apiKeyAppName
 	}
 	fmt.Printf("✓ Logged in to %s as %s (key %s).\n", target.UIOrigin, app, res.KeyID)
 	fmt.Printf("✓ Saved profile %q: %s\n", profileName, path)
 	fmt.Printf("\nUse it:            conductor --profile %s workflow list\n", profileName)
-	fmt.Println("Add another server: conductor create-app --server <url>")
+	fmt.Println("Add another server: conductor auth create-api-key --server <url>")
 	return nil
 }
 
@@ -794,8 +800,9 @@ func shutdownLoginServer(srv *http.Server) {
 }
 
 func init() {
-	createAppCmd.Flags().StringVar(&createAppName, "name", defaultAppName, "application to create or reuse (letters, digits, space, _ . -)")
-	createAppCmd.Flags().BoolVar(&loginNoBrowser, "no-browser", false, "print the link instead of opening a browser")
-	createAppCmd.Flags().DurationVar(&loginTimeout, "timeout", 5*time.Minute, "how long to wait for approval in the browser")
-	rootCmd.AddCommand(createAppCmd)
+	createAPIKeyCmd.Flags().StringVar(&apiKeyAppName, "name", defaultAppName, "application to create or reuse (letters, digits, space, _ . -)")
+	createAPIKeyCmd.Flags().BoolVar(&loginNoBrowser, "no-browser", false, "print the link instead of opening a browser")
+	createAPIKeyCmd.Flags().DurationVar(&loginTimeout, "timeout", 5*time.Minute, "how long to wait for approval in the browser")
+	authCmd.AddCommand(createAPIKeyCmd)
+	rootCmd.AddCommand(authCmd)
 }
