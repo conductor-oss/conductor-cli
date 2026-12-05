@@ -1,0 +1,2 @@
+headers: ["UPLOAD ID", "FILE NAME", "SIZE BYTES", "SHA256"]
+rows: [["signed-upload-token", "app.zip", "908", "ac7ea83273870ef34ee86fc1e801301888d6dec455a91b45f2506354dce9acff"]]

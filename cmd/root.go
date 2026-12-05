@@ -19,11 +19,14 @@ import (
 	"io"
 	stdlog "log"
 	"os"
+	"os/signal"
 	"strings"
+	"syscall"
 
 	"github.com/charmbracelet/fang"
 	"github.com/conductor-oss/conductor-cli/internal"
 	"github.com/conductor-oss/conductor-cli/internal/cliconfig"
+	foundrycli "github.com/conductor-oss/conductor-cli/internal/foundry/cli"
 	"github.com/conductor-oss/conductor-cli/internal/transport"
 	"github.com/conductor-oss/conductor-cli/internal/updater"
 	"github.com/conductor-sdk/conductor-go/sdk/client"
@@ -229,8 +232,41 @@ var rootCmd = &cobra.Command{
 }
 
 func Execute(ctx context.Context) {
+	command, finish := configureFoundryCommand(rootCmd, os.Args[1:])
+	args := foundrycli.Arguments(command, os.Args[1:])
+	rootCmd.SetArgs(args)
+	cancelFoundry := func() {}
+	foundrySelected := false
+	if selected, _, _ := rootCmd.Find(args); selected != nil {
+		for current := selected; current != nil; current = current.Parent() {
+			if current == command {
+				foundrySelected = true
+				signal.Ignore(syscall.SIGPIPE)
+				ctx, cancelFoundry = signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
+				break
+			}
+		}
+	}
 	configureCompletion(rootCmd)
-	if err := fang.Execute(ctx, rootCmd); err != nil {
+	var executed *cobra.Command
+	var err error
+	if foundrySelected {
+		// Foundry owns structured errors and exit codes through its result handler.
+		executed, err = rootCmd.ExecuteContextC(ctx)
+	} else {
+		err = fang.Execute(ctx, rootCmd)
+	}
+	cancelFoundry()
+	for current := executed; current != nil; current = current.Parent() {
+		if current == command {
+			code := finish(executed, err)
+			if code != 0 {
+				os.Exit(code)
+			}
+			return
+		}
+	}
+	if err != nil {
 		os.Exit(1)
 	}
 }

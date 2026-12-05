@@ -1,0 +1,2 @@
+headers: ["ERROR", "CODE", "TRACE ID", "HINT"]
+rows: [["Foundry v1 does not support snapshots", "-", "-", "-"]]

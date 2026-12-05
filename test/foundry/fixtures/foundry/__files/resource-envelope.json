@@ -1,0 +1,6 @@
+{
+  "cpuRequest": "100m",
+  "cpuLimit": "1",
+  "memoryRequest": "128Mi",
+  "memoryLimit": "512Mi"
+}

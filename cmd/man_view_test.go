@@ -137,7 +137,7 @@ func TestManViewCompletion(t *testing.T) {
 			{[]string{"man", ""}, ":4\n"},
 			{[]string{"man", "--view", "workers"}, "workers\n:4\n"},
 			{[]string{"man", "--view", "serv"}, "server\nserver-logs\nserver-start\nserver-status\nserver-stop\nserver-update\n:4\n"},
-			{[]string{"man", "--view", "7", ""}, "configuration\nschedules\nserver\nworkers\n:4\n"},
+			{[]string{"man", "--view", "7", ""}, "configuration\nfoundry-artifacts\nfoundry-configuration\nfoundry-logs\nfoundry-runtime\nschedules\nserver\nworkers\n:4\n"},
 			{[]string{"man", "--view", "1", "workers"}, ":4\n"},
 			{[]string{"man", "--view", "7", "workflow"}, ":4\n"},
 			{[]string{"man", "--view", "7", "conductor-s"}, "conductor-schedules\nconductor-server\n:4\n"},

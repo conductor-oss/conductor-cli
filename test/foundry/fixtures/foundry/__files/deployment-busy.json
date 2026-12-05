@@ -1,0 +1,12 @@
+{
+  "detail": "The deployment already has a run in progress",
+  "instance": "/api/v1/deployments/0199a013-0001-7000-8000-000000000001",
+  "status": 400,
+  "title": "Bad Request",
+  "type": "https://foundry.example.com/problems/job-in-progress",
+  "code": "JOB_IN_PROGRESS",
+  "category": "CONFLICT",
+  "message": "The deployment already has a run in progress",
+  "retryable": false,
+  "correlationId": "fixture-deployment-busy"
+}

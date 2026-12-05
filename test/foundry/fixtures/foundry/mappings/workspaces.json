@@ -1,0 +1,22 @@
+{
+  "request": {
+    "method": "GET",
+    "urlPath": "/api/v1/workspaces"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "jsonBody": {
+      "items": [
+        {
+          "id": "workspace",
+          "name": "default",
+          "state": "READY",
+          "destinationName": "local-k8s"
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,2 @@
+headers: ["SOURCE", "ISSUER", "KEY ID", "SUBJECT", "STATUS", "EXPIRES", "RENEWAL AVAILABLE", "PROBLEM", "KIND", "TENANT", "TENANT ADMIN", "MANAGE FOUNDRY ADMINS", "MANAGE API KEYS", "MANAGE WORKSPACES", "MANAGE PROFILES"]
+rows: [["session", "https://example.com", "key:3d4ee2c2c5688ef85fd7e49d2e45fa8c1a2df490ae0b9e0a119fa9c9e33ba55f", "app:golden", "valid", "-", "false", "-", "API_KEY", "0001", "false", "false", "false", "false", "false"]]

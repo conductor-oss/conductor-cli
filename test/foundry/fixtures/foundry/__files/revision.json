@@ -1,0 +1,21 @@
+{
+  "id": "0199a013-0001-7000-8000-000000000005",
+  "revision": "v2",
+  "deploymentId": "0199a013-0001-7000-8000-000000000001",
+  "artifactId": "0199a013-0001-7000-8000-000000000004",
+  "imageReference": "registry.example/demo@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "configuration": {
+    "destinationName": "local-k8s",
+    "capacity": {
+      "mode": "PROVISIONED",
+      "minInstances": 1,
+      "maxInstances": 1,
+      "resourceClass": null,
+      "maxConcurrency": null
+    },
+    "endPolicy": null,
+    "observationIntervalSeconds": 60,
+    "workerAuthentication": null
+  },
+  "createdAt": "2026-10-01T12:00:00Z"
+}
