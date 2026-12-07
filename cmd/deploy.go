@@ -17,6 +17,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -64,6 +65,7 @@ var deployCmd = &cobra.Command{
 	RunE:         runDeploy,
 }
 
+//nolint:gocyclo // Discovery, confirmation, and deployment orchestration need a separate refactor.
 func runDeploy(cmd *cobra.Command, args []string) error {
 	wd, err := os.Getwd()
 	if err != nil {
@@ -80,7 +82,7 @@ func runDeploy(cmd *cobra.Command, args []string) error {
 	pythonBin := ""
 	if language == langPython {
 		if pythonBin = findPythonBinary(wd); pythonBin == "" {
-			return fmt.Errorf("no Python interpreter found; install Python or set the PYTHON environment variable")
+			return errors.New("no Python interpreter found; install Python or set the PYTHON environment variable")
 		}
 	}
 
@@ -117,7 +119,7 @@ func runDeploy(cmd *cobra.Command, args []string) error {
 			return nil
 		}
 	}
-	if err := internal.GetAgentService().CheckSupported(ctx); err != nil {
+	if err = internal.GetAgentService().CheckSupported(ctx); err != nil {
 		return err
 	}
 
@@ -172,7 +174,7 @@ func cleanNames(names []string) []string {
 func confirm(prompt string) bool {
 	fmt.Printf("%s [y/N] ", prompt)
 	var answer string
-	fmt.Scanln(&answer)
+	_, _ = fmt.Scanln(&answer)
 	answer = strings.ToLower(strings.TrimSpace(answer))
 	return answer == "y" || answer == "yes"
 }
@@ -206,17 +208,18 @@ func detectLanguage(dir, override string) (string, error) {
 
 	switch {
 	case hasPython && hasTS:
-		return "", fmt.Errorf("both Python and TypeScript markers found; use --language to disambiguate")
+		return "", errors.New("both Python and TypeScript markers found; use --language to disambiguate")
 	case hasPython:
 		return langPython, nil
 	case hasTS:
 		return langTypeScript, nil
 	default:
-		return "", fmt.Errorf("no Python or TypeScript project markers found; use --language to specify")
+		return "", errors.New("no Python or TypeScript project markers found; use --language to specify")
 	}
 }
 
 func hasTSDependency(path string) bool {
+	// #nosec G304 -- The CLI reads a file selected by the local user.
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return false
@@ -267,13 +270,14 @@ func inferPackage(dir, language, override string) (packageInfo, error) {
 }
 
 func inferPythonPackage(dir string) (string, error) {
+	// #nosec G304 -- The CLI reads a file selected by the local user.
 	data, err := os.ReadFile(filepath.Join(dir, "pyproject.toml"))
 	if err != nil {
-		return "", fmt.Errorf("pyproject.toml not found; use --package")
+		return "", errors.New("pyproject.toml not found; use --package")
 	}
 	name := parsePyprojectName(string(data))
 	if name == "" {
-		return "", fmt.Errorf("no [project] name in pyproject.toml; use --package")
+		return "", errors.New("no [project] name in pyproject.toml; use --package")
 	}
 	return strings.ReplaceAll(name, "-", "_"), nil // PEP 503 import name
 }
@@ -281,7 +285,7 @@ func inferPythonPackage(dir string) (string, error) {
 // parsePyprojectName extracts name from the [project] table without a TOML dependency.
 func parsePyprojectName(content string) string {
 	inProject := false
-	for _, line := range strings.Split(content, "\n") {
+	for line := range strings.SplitSeq(content, "\n") {
 		trimmed := strings.TrimSpace(line)
 		switch {
 		case trimmed == "[project]":
@@ -427,11 +431,11 @@ func formatDiscoveryTable(agents []discoveredAgent, pkg string) string {
 	var buf bytes.Buffer
 	fmt.Fprintf(&buf, "\nDiscovered %d agent(s) in %s:\n\n", len(agents), pkg)
 	w := tabwriter.NewWriter(&buf, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(w, "NAME\tFRAMEWORK")
+	_, _ = fmt.Fprintln(w, "NAME\tFRAMEWORK")
 	for _, a := range agents {
-		fmt.Fprintf(w, "%s\t%s\n", a.Name, a.Framework)
+		_, _ = fmt.Fprintf(w, "%s\t%s\n", a.Name, a.Framework)
 	}
-	w.Flush()
+	_ = w.Flush()
 	return buf.String()
 }
 

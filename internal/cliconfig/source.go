@@ -119,11 +119,12 @@ func readKeys(path string) map[string]bool {
 	if path == "" {
 		return keys
 	}
+	// #nosec G304 -- The CLI reads a file selected by the local user.
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return keys
 	}
-	var raw map[string]interface{}
+	var raw map[string]any
 	if err := yaml.Unmarshal(data, &raw); err != nil {
 		return keys
 	}

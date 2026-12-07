@@ -11,21 +11,22 @@
  * specific language governing permissions and limitations under the License.
  */
 
-
 package cmd
 
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"regexp"
+	"strconv"
 	"text/tabwriter"
 
 	"github.com/antihax/optional"
+	"github.com/conductor-oss/conductor-cli/internal"
 	"github.com/conductor-sdk/conductor-go/sdk/client"
 	"github.com/conductor-sdk/conductor-go/sdk/model"
-	"github.com/conductor-oss/conductor-cli/internal"
 	"github.com/spf13/cobra"
 )
 
@@ -121,6 +122,7 @@ func listTasks(cmd *cobra.Command, args []string) error {
 	}
 
 	metadataClient := internal.GetMetadataClient()
+	//nolint:bodyclose // The Conductor SDK consumes and closes the response body.
 	tasks, _, err := metadataClient.GetTaskDefs(context.Background())
 	if err != nil {
 		return parseAPIError(err, "Failed to list tasks")
@@ -130,39 +132,33 @@ func listTasks(cmd *cobra.Command, args []string) error {
 	case OutputFormatJSON:
 		data, err := json.MarshalIndent(tasks, "", "  ")
 		if err != nil {
-			return fmt.Errorf("error marshaling tasks: %v", err)
+			return fmt.Errorf("error marshaling tasks: %w", err)
 		}
 		fmt.Println(string(data))
 	case OutputFormatCSV:
 		csvWriter := NewCSVWriter()
 		csvWriter.WriteHeader("NAME", "EXECUTABLE", "DESCRIPTION", "OWNER", "TIMEOUT POLICY", "TIMEOUT (s)", "RETRY COUNT", "RESPONSE TIMEOUT (s)")
 		for _, task := range tasks {
-			executable := "no"
-			if task.ExecutionNameSpace != "" || task.OwnerApp != "" {
-				executable = "yes"
-			}
+			executable := taskExecutable(task)
 			csvWriter.WriteRow(
 				task.Name,
 				executable,
 				task.Description,
 				task.OwnerEmail,
 				task.TimeoutPolicy,
-				fmt.Sprintf("%d", task.TimeoutSeconds),
-				fmt.Sprintf("%d", task.RetryCount),
-				fmt.Sprintf("%d", task.ResponseTimeoutSeconds),
+				strconv.FormatInt(task.TimeoutSeconds, 10),
+				strconv.Itoa(int(task.RetryCount)),
+				strconv.FormatInt(task.ResponseTimeoutSeconds, 10),
 			)
 		}
-		csvWriter.Flush()
+		return csvWriter.Flush()
 	default:
 		// Print as table
 		w := tabwriter.NewWriter(os.Stdout, 0, 0, 3, ' ', 0)
-		fmt.Fprintln(w, "NAME\tEXECUTABLE\tDESCRIPTION\tOWNER\tTIMEOUT POLICY\tTIMEOUT (s)\tRETRY COUNT\tRESPONSE TIMEOUT (s)")
+		_, _ = fmt.Fprintln(w, "NAME\tEXECUTABLE\tDESCRIPTION\tOWNER\tTIMEOUT POLICY\tTIMEOUT (s)\tRETRY COUNT\tRESPONSE TIMEOUT (s)")
 		for _, task := range tasks {
 			// Determine if task is executable (has executionNameSpace or ownerApp)
-			executable := "no"
-			if task.ExecutionNameSpace != "" || task.OwnerApp != "" {
-				executable = "yes"
-			}
+			executable := taskExecutable(task)
 
 			description := task.Description
 			if description == "" {
@@ -183,7 +179,7 @@ func listTasks(cmd *cobra.Command, args []string) error {
 				timeoutPolicy = "-"
 			}
 
-			fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%d\t%d\t%d\n",
+			_, _ = fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%d\t%d\t%d\n",
 				task.Name,
 				executable,
 				description,
@@ -194,7 +190,7 @@ func listTasks(cmd *cobra.Command, args []string) error {
 				task.ResponseTimeoutSeconds,
 			)
 		}
-		w.Flush()
+		return w.Flush()
 	}
 
 	return nil
@@ -207,6 +203,7 @@ func getTask(cmd *cobra.Command, args []string) error {
 		return cmd.Usage()
 	}
 	taskType := args[0]
+	//nolint:bodyclose // The Conductor SDK consumes and closes the response body.
 	task, _, err := metadataClient.GetTaskDef(context.Background(), taskType)
 	if err != nil {
 		return parseAPIError(err, fmt.Sprintf("Failed to get task '%s'", taskType))
@@ -224,15 +221,17 @@ func createTask(cmd *cobra.Command, args []string) error {
 	var err error
 	if len(args) == 1 {
 		file := args[0]
+		// #nosec G304 -- The CLI reads a file selected by the local user.
 		bytes, err = os.ReadFile(file)
 		if err != nil {
 			return err
 		}
 	} else {
 		// Check if stdin has data available
-		stat, err := os.Stdin.Stat()
+		var stat os.FileInfo
+		stat, err = os.Stdin.Stat()
 		if err != nil {
-			return fmt.Errorf("error checking stdin: %v", err)
+			return fmt.Errorf("error checking stdin: %w", err)
 		}
 
 		// If running interactively (no pipe/redirect), show usage
@@ -251,6 +250,7 @@ func createTask(cmd *cobra.Command, args []string) error {
 		}
 		taskDefs = append(taskDefs, taskDef)
 	}
+	//nolint:bodyclose // The Conductor SDK consumes and closes the response body.
 	_, err = metadataClient.RegisterTaskDef(context.Background(), taskDefs)
 	if err != nil {
 		return parseAPIError(err, "Failed to create task")
@@ -266,15 +266,17 @@ func updateTask(cmd *cobra.Command, args []string) error {
 	var err error
 	if len(args) == 1 {
 		file := args[0]
+		// #nosec G304 -- The CLI reads a file selected by the local user.
 		bytes, err = os.ReadFile(file)
 		if err != nil {
 			return err
 		}
 	} else {
 		// Check if stdin has data available
-		stat, err := os.Stdin.Stat()
+		var stat os.FileInfo
+		stat, err = os.Stdin.Stat()
 		if err != nil {
-			return fmt.Errorf("error checking stdin: %v", err)
+			return fmt.Errorf("error checking stdin: %w", err)
 		}
 
 		// If running interactively (no pipe/redirect), show usage
@@ -288,6 +290,7 @@ func updateTask(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return err
 	}
+	//nolint:bodyclose // The Conductor SDK consumes and closes the response body.
 	_, err = metadataClient.UpdateTaskDef(context.Background(), taskDef)
 	if err != nil {
 		return parseAPIError(err, "Failed to update task")
@@ -310,6 +313,7 @@ func getAllTasks(cmd *cobra.Command, args []string) error {
 
 	}
 
+	//nolint:bodyclose // The Conductor SDK consumes and closes the response body.
 	taskDefs, _, err := metadataClient.GetTaskDefs(context.Background())
 	if err != nil {
 		return parseAPIError(err, "Failed to get tasks")
@@ -338,7 +342,7 @@ func deleteTaskMetadata(cmd *cobra.Command, args []string) error {
 	if len(args) == 0 {
 		return cmd.Usage()
 	}
-	for i := 0; i < len(args); i++ {
+	for i := range args {
 		name := args[i]
 
 		// Confirm deletion
@@ -347,6 +351,7 @@ func deleteTaskMetadata(cmd *cobra.Command, args []string) error {
 			continue
 		}
 
+		//nolint:bodyclose // The Conductor SDK consumes and closes the response body.
 		_, err := metadataClient.UnregisterTaskDef(context.Background(), name)
 		if err != nil {
 			return parseAPIError(err, fmt.Sprintf("Failed to delete task '%s'", name))
@@ -357,7 +362,6 @@ func deleteTaskMetadata(cmd *cobra.Command, args []string) error {
 	return nil
 }
 
-
 func updateTaskByRefName(cmd *cobra.Command, args []string) error {
 	workflowId, _ := cmd.Flags().GetString("workflow-id")
 	taskRefName, _ := cmd.Flags().GetString("task-ref-name")
@@ -366,17 +370,17 @@ func updateTaskByRefName(cmd *cobra.Command, args []string) error {
 	workerId, _ := cmd.Flags().GetString("worker-id")
 
 	if workflowId == "" || taskRefName == "" || status == "" {
-		return fmt.Errorf("--workflow-id, --task-ref-name, and --status are required")
+		return errors.New("--workflow-id, --task-ref-name, and --status are required")
 	}
 
-	var outputMap map[string]interface{}
+	var outputMap map[string]any
 	if output != "" {
 		err := json.Unmarshal([]byte(output), &outputMap)
 		if err != nil {
-			return fmt.Errorf("invalid output JSON: %v", err)
+			return fmt.Errorf("invalid output JSON: %w", err)
 		}
 	} else {
-		outputMap = make(map[string]interface{})
+		outputMap = make(map[string]any)
 	}
 
 	taskClient := internal.GetTaskClient()
@@ -385,6 +389,7 @@ func updateTaskByRefName(cmd *cobra.Command, args []string) error {
 	var err error
 
 	if workerId != "" {
+		//nolint:bodyclose // The Conductor SDK consumes and closes the response body.
 		result, _, err = taskClient.UpdateTaskByRefNameWithWorkerId(
 			context.Background(),
 			outputMap,
@@ -394,6 +399,7 @@ func updateTaskByRefName(cmd *cobra.Command, args []string) error {
 			optional.NewString(workerId),
 		)
 	} else {
+		//nolint:bodyclose // The Conductor SDK consumes and closes the response body.
 		result, _, err = taskClient.UpdateTaskByRefName(
 			context.Background(),
 			outputMap,
@@ -404,7 +410,7 @@ func updateTaskByRefName(cmd *cobra.Command, args []string) error {
 	}
 
 	if err != nil {
-		return fmt.Errorf("error updating task: %v", err)
+		return fmt.Errorf("error updating task: %w", err)
 	}
 
 	fmt.Println(result)
@@ -418,7 +424,7 @@ func updateTaskByRefName(cmd *cobra.Command, args []string) error {
 // producing a confusing type-conversion error. Signal is Enterprise-only.
 func signalUnsupportedOnOSS() error {
 	if !isEnterpriseServer() {
-		return fmt.Errorf("task signal is not supported in OSS Conductor; signal operations are only available in Orkes Conductor (Enterprise)")
+		return errors.New("task signal is not supported in OSS Conductor; signal operations are only available in Orkes Conductor (Enterprise)")
 	}
 	return nil
 }
@@ -429,27 +435,28 @@ func signalTaskAsync(cmd *cobra.Command, args []string) error {
 	output, _ := cmd.Flags().GetString("output")
 
 	if workflowId == "" || status == "" {
-		return fmt.Errorf("--workflow-id and --status are required")
+		return errors.New("--workflow-id and --status are required")
 	}
 
 	if err := signalUnsupportedOnOSS(); err != nil {
 		return err
 	}
 
-	var outputMap map[string]interface{}
+	var outputMap map[string]any
 	if output != "" {
 		err := json.Unmarshal([]byte(output), &outputMap)
 		if err != nil {
-			return fmt.Errorf("invalid output JSON: %v", err)
+			return fmt.Errorf("invalid output JSON: %w", err)
 		}
 	} else {
-		outputMap = make(map[string]interface{})
+		outputMap = make(map[string]any)
 	}
 
 	taskClient := internal.GetTaskClient()
+	//nolint:bodyclose // The Conductor SDK consumes and closes the response body.
 	_, err := taskClient.SignalAsync(context.Background(), outputMap, workflowId, status)
 	if err != nil {
-		return fmt.Errorf("error signaling task: %v", err)
+		return fmt.Errorf("error signaling task: %w", err)
 	}
 
 	fmt.Printf("Task signal sent asynchronously to workflow %s with status %s\n", workflowId, status)
@@ -462,21 +469,21 @@ func signalTaskSync(cmd *cobra.Command, args []string) error {
 	output, _ := cmd.Flags().GetString("output")
 
 	if workflowId == "" || status == "" {
-		return fmt.Errorf("--workflow-id and --status are required")
+		return errors.New("--workflow-id and --status are required")
 	}
 
 	if err := signalUnsupportedOnOSS(); err != nil {
 		return err
 	}
 
-	var outputMap map[string]interface{}
+	var outputMap map[string]any
 	if output != "" {
 		err := json.Unmarshal([]byte(output), &outputMap)
 		if err != nil {
-			return fmt.Errorf("invalid output JSON: %v", err)
+			return fmt.Errorf("invalid output JSON: %w", err)
 		}
 	} else {
-		outputMap = make(map[string]interface{})
+		outputMap = make(map[string]any)
 	}
 
 	// Convert status string to WorkflowStatus enum
@@ -495,7 +502,7 @@ func signalTaskSync(cmd *cobra.Command, args []string) error {
 	taskClient := internal.GetTaskClient()
 	response, err := taskClient.Signal(context.Background(), outputMap, workflowId, statusEnum)
 	if err != nil {
-		return fmt.Errorf("error signaling task: %v", err)
+		return fmt.Errorf("error signaling task: %w", err)
 	}
 
 	data, _ := json.MarshalIndent(response, "", "   ")
@@ -529,9 +536,10 @@ func pollTasks(cmd *cobra.Command, args []string) error {
 	}
 
 	taskClient := internal.GetTaskClient()
+	//nolint:bodyclose // The Conductor SDK consumes and closes the response body.
 	tasks, _, err := taskClient.BatchPoll(context.Background(), taskType, opts)
 	if err != nil {
-		return fmt.Errorf("error polling tasks: %v", err)
+		return fmt.Errorf("error polling tasks: %w", err)
 	}
 
 	if len(tasks) == 0 {
@@ -586,4 +594,11 @@ func init() {
 		taskSignalCmd,
 		taskSignalSyncCmd,
 	)
+}
+
+func taskExecutable(task model.TaskDef) string {
+	if task.ExecutionNameSpace != "" || task.OwnerApp != "" {
+		return "yes"
+	}
+	return "no"
 }

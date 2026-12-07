@@ -109,7 +109,9 @@ func writeConfig(t *testing.T, dir, name, body string) string {
 
 func TestEnvActiveDetectsAnyConfigVariable(t *testing.T) {
 	for _, env := range envVars {
-		os.Unsetenv(env)
+		if err := os.Unsetenv(env); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if EnvActive() {
 		t.Fatal("EnvActive() = true with no variables set")
@@ -124,7 +126,9 @@ func TestEnvActiveDetectsAnyConfigVariable(t *testing.T) {
 
 func TestEnvActiveIgnoresProfileSelector(t *testing.T) {
 	for _, env := range envVars {
-		os.Unsetenv(env)
+		if err := os.Unsetenv(env); err != nil {
+			t.Fatal(err)
+		}
 	}
 	// CONDUCTOR_PROFILE picks a file, so it must not switch the CLI onto the
 	// environment and away from that file.
@@ -136,7 +140,9 @@ func TestEnvActiveIgnoresProfileSelector(t *testing.T) {
 
 func TestEnvActiveTreatsEmptyAsUnset(t *testing.T) {
 	for _, env := range envVars {
-		os.Unsetenv(env)
+		if err := os.Unsetenv(env); err != nil {
+			t.Fatal(err)
+		}
 	}
 	// An exported-but-empty variable must not take the config file out of play.
 	t.Setenv("CONDUCTOR_SERVER_URL", "")
@@ -147,7 +153,9 @@ func TestEnvActiveTreatsEmptyAsUnset(t *testing.T) {
 
 func TestSourceOfEnvSuppliesEverythingWhenActive(t *testing.T) {
 	t.Setenv("CONDUCTOR_SERVER_URL", "http://from-env")
-	os.Unsetenv("CONDUCTOR_AUTH_TOKEN")
+	if err := os.Unsetenv("CONDUCTOR_AUTH_TOKEN"); err != nil {
+		t.Fatal(err)
+	}
 
 	// envBound=true means initConfig skipped the file, so none is passed. Keys
 	// the environment does not set fall to default rather than to a file.
@@ -165,7 +173,9 @@ func TestSourceOfFileSuppliesEverythingWhenEnvUnset(t *testing.T) {
 	dir := t.TempDir()
 	file := writeConfig(t, dir, "config.yaml", "server: http://from-file\nauth-token: tok\n")
 	for _, env := range envVars {
-		os.Unsetenv(env)
+		if err := os.Unsetenv(env); err != nil {
+			t.Fatal(err)
+		}
 	}
 
 	r := NewResolution("", file, false, nil)
@@ -211,7 +221,9 @@ func TestSourceOfEmptyFileValueIsNotASource(t *testing.T) {
 	dir := t.TempDir()
 	// A blank key supplies nothing, so naming the file would misdirect.
 	file := writeConfig(t, dir, "config.yaml", "server: \"\"\n")
-	os.Unsetenv("CONDUCTOR_SERVER_URL")
+	if err := os.Unsetenv("CONDUCTOR_SERVER_URL"); err != nil {
+		t.Fatal(err)
+	}
 
 	r := NewResolution("", file, false, nil)
 	if got := r.SourceOf("server"); got.Kind != SourceDefault {
@@ -220,7 +232,9 @@ func TestSourceOfEmptyFileValueIsNotASource(t *testing.T) {
 }
 
 func TestSourceOfMissingFileFallsBackCleanly(t *testing.T) {
-	os.Unsetenv("CONDUCTOR_SERVER_URL")
+	if err := os.Unsetenv("CONDUCTOR_SERVER_URL"); err != nil {
+		t.Fatal(err)
+	}
 	r := NewResolution("", filepath.Join(t.TempDir(), "absent.yaml"), false, nil)
 	if got := r.SourceOf("server"); got.Kind != SourceDefault {
 		t.Errorf("server source = %+v, want default", got)

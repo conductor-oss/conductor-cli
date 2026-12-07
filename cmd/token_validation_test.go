@@ -11,7 +11,6 @@
  * specific language governing permissions and limitations under the License.
  */
 
-
 package cmd
 
 import (
@@ -75,12 +74,14 @@ func TestGetTokenExpiry(t *testing.T) {
 		wantError   bool
 		description string
 	}{
+		// #nosec G101 -- This is a configuration key or test token, not a credential.
 		{
 			name:        "token without exp claim",
 			token:       "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIiwibmFtZSI6IkpvaG4gRG9lIiwiaWF0IjoxNTE2MjM5MDIyfQ.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c",
 			wantError:   true,
 			description: "JWT without exp claim should return error",
 		},
+		// #nosec G101 -- This is a configuration key or test token, not a credential.
 		{
 			name:        "token with exp claim",
 			token:       "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIiwibmFtZSI6IkpvaG4gRG9lIiwiZXhwIjoxNzAwMDAwMDAwfQ.4Adcj0mI2Z0jVl5fOjmGCKmGWltVtH_JxJ2iJ7k02Bw",
@@ -112,17 +113,20 @@ func TestValidateUserToken(t *testing.T) {
 			token:     "",
 			wantError: true,
 		},
+		// #nosec G101 -- This is a configuration key or test token, not a credential.
 		{
 			name:      "non-JWT token passes (server will validate)",
 			token:     "some-opaque-token-value",
 			wantError: false,
 		},
+		// #nosec G101 -- This is a configuration key or test token, not a credential.
 		{
 			name: "valid JWT with future exp passes",
 			// JWT with exp: 9999999999 (far future)
 			token:     "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIiwiZXhwIjo5OTk5OTk5OTk5fQ.Vx6H4JbpOKdVwi0gC73qfaKMVpkBRXMOxHeE9xDIhQQ",
 			wantError: false,
 		},
+		// #nosec G101 -- This is a configuration key or test token, not a credential.
 		{
 			name: "expired JWT returns error",
 			// JWT with exp: 1000000000 (Jan 2001)
@@ -207,9 +211,9 @@ func TestFormatDuration(t *testing.T) {
 
 func TestGetTokenExpiryManual(t *testing.T) {
 	tests := []struct {
-		name      string
-		token     string
-		wantError bool
+		name        string
+		token       string
+		wantError   bool
 		errContains string
 	}{
 		{
@@ -230,17 +234,19 @@ func TestGetTokenExpiryManual(t *testing.T) {
 			wantError:   true,
 			errContains: "failed to decode",
 		},
+		// #nosec G101 -- This is a configuration key or test token, not a credential.
 		{
 			name: "valid JWT with exp claim",
 			// base64url of {"sub":"123","exp":1700000000}
 			token:     "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjMiLCJleHAiOjE3MDAwMDAwMDB9.signature",
 			wantError: false,
 		},
+		// #nosec G101 -- This is a configuration key or test token, not a credential.
 		{
 			name: "valid JWT without exp claim",
 			// base64url of {"sub":"123","name":"John"}
-			token:     "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjMiLCJuYW1lIjoiSm9obiJ9.signature",
-			wantError: true,
+			token:       "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjMiLCJuYW1lIjoiSm9obiJ9.signature",
+			wantError:   true,
 			errContains: "does not contain exp",
 		},
 	}

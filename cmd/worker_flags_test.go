@@ -41,48 +41,48 @@ func workerFlagCmd(t *testing.T, execTimeout bool, execTimeoutDefault int32, arg
 // budget (seconds), so one number meant two different things in two different units.
 func TestWorkerPollFlagsTimeoutAlias(t *testing.T) {
 	tests := []struct {
-		name         string
-		args         []string
-		wantPollMs   int32
-		wantExecSecs time.Duration
+		name            string
+		args            []string
+		wantPollMs      int32
+		wantExecTimeout time.Duration
 	}{
 		{
-			name:         "no flags uses defaults",
-			args:         nil,
-			wantPollMs:   100,
-			wantExecSecs: 0,
+			name:            "no flags uses defaults",
+			args:            nil,
+			wantPollMs:      100,
+			wantExecTimeout: 0,
 		},
 		{
-			name:         "poll-timeout alone",
-			args:         []string{"--poll-timeout", "500"},
-			wantPollMs:   500,
-			wantExecSecs: 0,
+			name:            "poll-timeout alone",
+			args:            []string{"--poll-timeout", "500"},
+			wantPollMs:      500,
+			wantExecTimeout: 0,
 		},
 		{
-			name:         "deprecated timeout alias maps to poll only",
-			args:         []string{"--timeout", "4000"},
-			wantPollMs:   4000,
-			wantExecSecs: 0,
+			name:            "deprecated timeout alias maps to poll only",
+			args:            []string{"--timeout", "4000"},
+			wantPollMs:      4000,
+			wantExecTimeout: 0,
 		},
 		{
-			name:         "poll-timeout wins when both are given",
-			args:         []string{"--timeout", "4000", "--poll-timeout", "250"},
-			wantPollMs:   250,
-			wantExecSecs: 0,
+			name:            "poll-timeout wins when both are given",
+			args:            []string{"--timeout", "4000", "--poll-timeout", "250"},
+			wantPollMs:      250,
+			wantExecTimeout: 0,
 		},
 		{
-			name:         "exec-timeout is independent of the poll wait",
-			args:         []string{"--poll-timeout", "250", "--exec-timeout", "30"},
-			wantPollMs:   250,
-			wantExecSecs: 30 * time.Second,
+			name:            "exec-timeout is independent of the poll wait",
+			args:            []string{"--poll-timeout", "250", "--exec-timeout", "30"},
+			wantPollMs:      250,
+			wantExecTimeout: 30 * time.Second,
 		},
 		{
 			// The #91 bug: one value must not become both a millisecond poll wait and a
 			// second-denominated execution budget.
-			name:         "timeout alias does not also set the exec budget",
-			args:         []string{"--timeout", "100"},
-			wantPollMs:   100,
-			wantExecSecs: 0,
+			name:            "timeout alias does not also set the exec budget",
+			args:            []string{"--timeout", "100"},
+			wantPollMs:      100,
+			wantExecTimeout: 0,
 		},
 	}
 
@@ -94,8 +94,8 @@ func TestWorkerPollFlagsTimeoutAlias(t *testing.T) {
 			if opts.PollTimeoutMs != tt.wantPollMs {
 				t.Errorf("PollTimeoutMs = %d, want %d", opts.PollTimeoutMs, tt.wantPollMs)
 			}
-			if execTimeout != tt.wantExecSecs {
-				t.Errorf("execTimeout = %v, want %v", execTimeout, tt.wantExecSecs)
+			if execTimeout != tt.wantExecTimeout {
+				t.Errorf("execTimeout = %v, want %v", execTimeout, tt.wantExecTimeout)
 			}
 		})
 	}

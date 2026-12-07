@@ -11,17 +11,17 @@
  * specific language governing permissions and limitations under the License.
  */
 
-
 package cmd
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"os"
 	"runtime"
 
-	goupdater "github.com/inconshreveable/go-update"
 	"github.com/conductor-oss/conductor-cli/internal/updater"
+	goupdater "github.com/inconshreveable/go-update"
 	log "github.com/sirupsen/logrus"
 	"github.com/spf13/cobra"
 )
@@ -78,7 +78,7 @@ func runUpdate(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		// Check if it's a permissions error
 		if os.IsPermission(err) {
-			return fmt.Errorf("permission denied: try running with elevated privileges (sudo)")
+			return errors.New("permission denied: try running with elevated privileges (sudo)")
 		}
 		return fmt.Errorf("failed to apply update: %w", err)
 	}

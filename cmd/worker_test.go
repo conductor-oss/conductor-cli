@@ -75,7 +75,9 @@ func TestFileExists(t *testing.T) {
 
 	// Existing file
 	existing := filepath.Join(tmpDir, "exists.txt")
-	os.WriteFile(existing, []byte("content"), 0644)
+	if err := os.WriteFile(existing, []byte("content"), 0600); err != nil {
+		t.Fatal(err)
+	}
 	if !fileExists(existing) {
 		t.Error("expected true for existing file")
 	}
@@ -103,7 +105,9 @@ func TestLoadMetadata(t *testing.T) {
 			WorkerCodeId: "wc-123",
 		}
 		data, _ := json.Marshal(metadata)
-		os.WriteFile(metadataFile, data, 0644)
+		if err := os.WriteFile(metadataFile, data, 0600); err != nil {
+			t.Fatal(err)
+		}
 
 		loaded, err := loadMetadata(metadataFile)
 		if err != nil {
@@ -129,7 +133,9 @@ func TestLoadMetadata(t *testing.T) {
 
 	t.Run("invalid JSON", func(t *testing.T) {
 		badFile := filepath.Join(tmpDir, "bad.json")
-		os.WriteFile(badFile, []byte("{not json"), 0644)
+		if err := os.WriteFile(badFile, []byte("{not json"), 0600); err != nil {
+			t.Fatal(err)
+		}
 
 		_, err := loadMetadata(badFile)
 		if err == nil {

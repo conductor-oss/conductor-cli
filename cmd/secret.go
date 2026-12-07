@@ -11,19 +11,20 @@
  * specific language governing permissions and limitations under the License.
  */
 
-
 package cmd
 
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"net/http"
 	"os"
 	"strings"
 	"text/tabwriter"
 
-	"github.com/conductor-sdk/conductor-go/sdk/model"
 	"github.com/conductor-oss/conductor-cli/internal"
+	"github.com/conductor-sdk/conductor-go/sdk/model"
 	"github.com/spf13/cobra"
 )
 
@@ -136,7 +137,7 @@ var (
 
 func listSecrets(cmd *cobra.Command, args []string) error {
 	if !isEnterpriseServer() {
-		return fmt.Errorf("Not supported in OSS Conductor")
+		return errors.New("not supported in OSS Conductor")
 	}
 
 	secretClient := internal.GetSecretsClient()
@@ -151,51 +152,16 @@ func listSecrets(cmd *cobra.Command, args []string) error {
 
 	if withTags {
 		// List secrets with tags
+		//nolint:bodyclose // The Conductor SDK consumes and closes the response body.
 		secrets, _, err := secretClient.ListSecretsWithTagsThatUserCanGrantAccessTo(ctx)
 		if err != nil {
 			return parseAPIError(err, "Failed to list secrets")
 		}
 
-		switch outputFormat {
-		case OutputFormatJSON:
-			data, err := json.MarshalIndent(secrets, "", "  ")
-			if err != nil {
-				return fmt.Errorf("error marshaling secrets: %v", err)
-			}
-			fmt.Println(string(data))
-		case OutputFormatCSV:
-			csvWriter := NewCSVWriter()
-			csvWriter.WriteHeader("KEY", "TAGS")
-			for _, secret := range secrets {
-				tagPairs := make([]string, 0, len(secret.Tags))
-				for _, tag := range secret.Tags {
-					tagPairs = append(tagPairs, fmt.Sprintf("%s:%s", tag.Key, tag.Value))
-				}
-				csvWriter.WriteRow(secret.Name, strings.Join(tagPairs, "; "))
-			}
-			csvWriter.Flush()
-		default:
-			// Print as table
-			w := tabwriter.NewWriter(os.Stdout, 0, 0, 3, ' ', 0)
-			fmt.Fprintln(w, "KEY\tTAGS")
-			for _, secret := range secrets {
-				tagStr := "-"
-				if len(secret.Tags) > 0 {
-					tagPairs := make([]string, 0, len(secret.Tags))
-					for _, tag := range secret.Tags {
-						tagPairs = append(tagPairs, fmt.Sprintf("%s:%s", tag.Key, tag.Value))
-					}
-					tagStr = strings.Join(tagPairs, ", ")
-					if len(tagStr) > 50 {
-						tagStr = tagStr[:47] + "..."
-					}
-				}
-				fmt.Fprintf(w, "%s\t%s\n", secret.Name, tagStr)
-			}
-			w.Flush()
-		}
+		return printSecretsWithTags(secrets, outputFormat)
 	} else {
 		// List secret names only
+		//nolint:bodyclose // The Conductor SDK consumes and closes the response body.
 		secretNames, _, err := secretClient.ListAllSecretNames(ctx)
 		if err != nil {
 			return parseAPIError(err, "Failed to list secrets")
@@ -205,7 +171,7 @@ func listSecrets(cmd *cobra.Command, args []string) error {
 		case OutputFormatJSON:
 			data, err := json.MarshalIndent(secretNames, "", "  ")
 			if err != nil {
-				return fmt.Errorf("error marshaling secrets: %v", err)
+				return fmt.Errorf("error marshaling secrets: %w", err)
 			}
 			fmt.Println(string(data))
 		case OutputFormatCSV:
@@ -214,15 +180,15 @@ func listSecrets(cmd *cobra.Command, args []string) error {
 			for _, name := range secretNames {
 				csvWriter.WriteRow(name)
 			}
-			csvWriter.Flush()
+			return csvWriter.Flush()
 		default:
 			// Print as simple list
 			w := tabwriter.NewWriter(os.Stdout, 0, 0, 3, ' ', 0)
-			fmt.Fprintln(w, "KEY")
+			_, _ = fmt.Fprintln(w, "KEY")
 			for _, name := range secretNames {
-				fmt.Fprintln(w, name)
+				_, _ = fmt.Fprintln(w, name)
 			}
-			w.Flush()
+			return w.Flush()
 		}
 	}
 
@@ -231,7 +197,7 @@ func listSecrets(cmd *cobra.Command, args []string) error {
 
 func getSecret(cmd *cobra.Command, args []string) error {
 	if !isEnterpriseServer() {
-		return fmt.Errorf("Not supported in OSS Conductor")
+		return errors.New("not supported in OSS Conductor")
 	}
 
 	if len(args) == 0 {
@@ -243,6 +209,7 @@ func getSecret(cmd *cobra.Command, args []string) error {
 	secretClient := internal.GetSecretsClient()
 
 	ctx := context.Background()
+	//nolint:bodyclose // The Conductor SDK consumes and closes the response body.
 	value, _, err := secretClient.GetSecret(ctx, key)
 	if err != nil {
 		return parseAPIError(err, fmt.Sprintf("Failed to get secret '%s'", key))
@@ -259,7 +226,7 @@ func getSecret(cmd *cobra.Command, args []string) error {
 
 func putSecret(cmd *cobra.Command, args []string) error {
 	if !isEnterpriseServer() {
-		return fmt.Errorf("Not supported in OSS Conductor")
+		return errors.New("not supported in OSS Conductor")
 	}
 
 	if len(args) == 0 {
@@ -271,32 +238,34 @@ func putSecret(cmd *cobra.Command, args []string) error {
 
 	// Get value from flag first
 	flagValue, _ := cmd.Flags().GetString("value")
-	if flagValue != "" {
+	switch {
+	case flagValue != "":
 		value = flagValue
-	} else if len(args) > 1 {
+	case len(args) > 1:
 		// Get value from second argument
 		value = args[1]
-	} else {
+	default:
 		// Check if reading from stdin (pipe)
 		stat, _ := os.Stdin.Stat()
 		if (stat.Mode() & os.ModeCharDevice) == 0 {
 			// Reading from pipe
 			data, err := os.ReadFile("/dev/stdin")
 			if err != nil {
-				return fmt.Errorf("error reading from stdin: %v", err)
+				return fmt.Errorf("error reading from stdin: %w", err)
 			}
 			value = strings.TrimSpace(string(data))
 		} else {
-			return fmt.Errorf("secret value required: provide as argument, --value flag, or via stdin")
+			return errors.New("secret value required: provide as argument, --value flag, or via stdin")
 		}
 	}
 
 	if value == "" {
-		return fmt.Errorf("secret value cannot be empty")
+		return errors.New("secret value cannot be empty")
 	}
 
 	secretClient := internal.GetSecretsClient()
 	ctx := context.Background()
+	//nolint:bodyclose // The Conductor SDK consumes and closes the response body.
 	_, _, err := secretClient.PutSecret(ctx, value, key)
 	if err != nil {
 		return parseAPIError(err, fmt.Sprintf("Failed to put secret '%s'", key))
@@ -308,7 +277,7 @@ func putSecret(cmd *cobra.Command, args []string) error {
 
 func deleteSecret(cmd *cobra.Command, args []string) error {
 	if !isEnterpriseServer() {
-		return fmt.Errorf("Not supported in OSS Conductor")
+		return errors.New("not supported in OSS Conductor")
 	}
 
 	if len(args) == 0 {
@@ -325,6 +294,7 @@ func deleteSecret(cmd *cobra.Command, args []string) error {
 
 	secretClient := internal.GetSecretsClient()
 	ctx := context.Background()
+	//nolint:bodyclose // The Conductor SDK consumes and closes the response body.
 	_, _, err := secretClient.DeleteSecret(ctx, key)
 	if err != nil {
 		return parseAPIError(err, fmt.Sprintf("Failed to delete secret '%s'", key))
@@ -336,7 +306,7 @@ func deleteSecret(cmd *cobra.Command, args []string) error {
 
 func existsSecret(cmd *cobra.Command, args []string) error {
 	if !isEnterpriseServer() {
-		return fmt.Errorf("Not supported in OSS Conductor")
+		return errors.New("not supported in OSS Conductor")
 	}
 
 	if len(args) == 0 {
@@ -347,12 +317,13 @@ func existsSecret(cmd *cobra.Command, args []string) error {
 	secretClient := internal.GetSecretsClient()
 
 	ctx := context.Background()
+	//nolint:bodyclose // The Conductor SDK consumes and closes the response body.
 	_, resp, err := secretClient.SecretExists(ctx, key)
 	if err != nil {
 		return parseAPIError(err, fmt.Sprintf("Failed to check if secret '%s' exists", key))
 	}
 
-	if resp.StatusCode == 200 {
+	if resp.StatusCode == http.StatusOK {
 		fmt.Printf("Secret '%s' exists\n", key)
 	} else {
 		fmt.Printf("Secret '%s' does not exist\n", key)
@@ -363,7 +334,7 @@ func existsSecret(cmd *cobra.Command, args []string) error {
 
 func tagList(cmd *cobra.Command, args []string) error {
 	if !isEnterpriseServer() {
-		return fmt.Errorf("Not supported in OSS Conductor")
+		return errors.New("not supported in OSS Conductor")
 	}
 
 	if len(args) == 0 {
@@ -374,6 +345,7 @@ func tagList(cmd *cobra.Command, args []string) error {
 	secretClient := internal.GetSecretsClient()
 
 	ctx := context.Background()
+	//nolint:bodyclose // The Conductor SDK consumes and closes the response body.
 	tags, _, err := secretClient.GetTags(ctx, key)
 	if err != nil {
 		return parseAPIError(err, fmt.Sprintf("Failed to get tags for secret '%s'", key))
@@ -388,7 +360,7 @@ func tagList(cmd *cobra.Command, args []string) error {
 	case OutputFormatJSON:
 		data, err := json.MarshalIndent(tags, "", "  ")
 		if err != nil {
-			return fmt.Errorf("error marshaling tags: %v", err)
+			return fmt.Errorf("error marshaling tags: %w", err)
 		}
 		fmt.Println(string(data))
 	case OutputFormatCSV:
@@ -397,7 +369,7 @@ func tagList(cmd *cobra.Command, args []string) error {
 		for _, tag := range tags {
 			csvWriter.WriteRow(tag.Key, tag.Value, tag.Type_)
 		}
-		csvWriter.Flush()
+		return csvWriter.Flush()
 	default:
 		if len(tags) == 0 {
 			fmt.Println("No tags found")
@@ -406,15 +378,15 @@ func tagList(cmd *cobra.Command, args []string) error {
 
 		// Print as table
 		w := tabwriter.NewWriter(os.Stdout, 0, 0, 3, ' ', 0)
-		fmt.Fprintln(w, "KEY\tVALUE\tTYPE")
+		_, _ = fmt.Fprintln(w, "KEY\tVALUE\tTYPE")
 		for _, tag := range tags {
 			tagType := tag.Type_
 			if tagType == "" {
 				tagType = "-"
 			}
-			fmt.Fprintf(w, "%s\t%s\t%s\n", tag.Key, tag.Value, tagType)
+			_, _ = fmt.Fprintf(w, "%s\t%s\t%s\n", tag.Key, tag.Value, tagType)
 		}
-		w.Flush()
+		return w.Flush()
 	}
 
 	return nil
@@ -422,7 +394,7 @@ func tagList(cmd *cobra.Command, args []string) error {
 
 func tagAdd(cmd *cobra.Command, args []string) error {
 	if !isEnterpriseServer() {
-		return fmt.Errorf("Not supported in OSS Conductor")
+		return errors.New("not supported in OSS Conductor")
 	}
 
 	if len(args) == 0 {
@@ -433,7 +405,7 @@ func tagAdd(cmd *cobra.Command, args []string) error {
 	tagStrings, _ := cmd.Flags().GetStringArray("tag")
 
 	if len(tagStrings) == 0 {
-		return fmt.Errorf("at least one --tag flag is required")
+		return errors.New("at least one --tag flag is required")
 	}
 
 	// Parse tags
@@ -452,6 +424,7 @@ func tagAdd(cmd *cobra.Command, args []string) error {
 
 	secretClient := internal.GetSecretsClient()
 	ctx := context.Background()
+	//nolint:bodyclose // The Conductor SDK consumes and closes the response body.
 	_, err := secretClient.PutTagForSecret(ctx, tags, key)
 	if err != nil {
 		return parseAPIError(err, fmt.Sprintf("Failed to add tags to secret '%s'", key))
@@ -463,7 +436,7 @@ func tagAdd(cmd *cobra.Command, args []string) error {
 
 func tagDelete(cmd *cobra.Command, args []string) error {
 	if !isEnterpriseServer() {
-		return fmt.Errorf("Not supported in OSS Conductor")
+		return errors.New("not supported in OSS Conductor")
 	}
 
 	if len(args) == 0 {
@@ -474,7 +447,7 @@ func tagDelete(cmd *cobra.Command, args []string) error {
 	tagStrings, _ := cmd.Flags().GetStringArray("tag")
 
 	if len(tagStrings) == 0 {
-		return fmt.Errorf("at least one --tag flag is required")
+		return errors.New("at least one --tag flag is required")
 	}
 
 	// Parse tags
@@ -493,6 +466,7 @@ func tagDelete(cmd *cobra.Command, args []string) error {
 
 	secretClient := internal.GetSecretsClient()
 	ctx := context.Background()
+	//nolint:bodyclose // The Conductor SDK consumes and closes the response body.
 	_, err := secretClient.DeleteTagForSecret(ctx, tags, key)
 	if err != nil {
 		return parseAPIError(err, fmt.Sprintf("Failed to delete tags from secret '%s'", key))
@@ -504,7 +478,7 @@ func tagDelete(cmd *cobra.Command, args []string) error {
 
 func cacheClear(cmd *cobra.Command, args []string) error {
 	if !isEnterpriseServer() {
-		return fmt.Errorf("Not supported in OSS Conductor")
+		return errors.New("not supported in OSS Conductor")
 	}
 
 	local, _ := cmd.Flags().GetBool("local")
@@ -520,6 +494,7 @@ func cacheClear(cmd *cobra.Command, args []string) error {
 	ctx := context.Background()
 
 	if local {
+		//nolint:bodyclose // The Conductor SDK consumes and closes the response body.
 		result, _, err := secretClient.ClearLocalCache(ctx)
 		if err != nil {
 			return parseAPIError(err, "Failed to clear local cache")
@@ -533,6 +508,7 @@ func cacheClear(cmd *cobra.Command, args []string) error {
 	}
 
 	if redis {
+		//nolint:bodyclose // The Conductor SDK consumes and closes the response body.
 		result, _, err := secretClient.ClearRedisCache(ctx)
 		if err != nil {
 			return parseAPIError(err, "Failed to clear Redis cache")
@@ -570,11 +546,11 @@ func init() {
 
 	// Tag add command flags
 	tagAddCmd.Flags().StringArray("tag", []string{}, "Tag in key:value format (repeatable)")
-	tagAddCmd.MarkFlagRequired("tag")
+	_ = tagAddCmd.MarkFlagRequired("tag")
 
 	// Tag delete command flags
 	tagDeleteCmd.Flags().StringArray("tag", []string{}, "Tag in key:value format (repeatable)")
-	tagDeleteCmd.MarkFlagRequired("tag")
+	_ = tagDeleteCmd.MarkFlagRequired("tag")
 
 	// Cache clear command flags
 	cacheClearCmd.Flags().Bool("local", false, "Clear local cache only")
@@ -591,4 +567,53 @@ func init() {
 		tagDeleteCmd,
 		cacheClearCmd,
 	)
+}
+
+func secretTagPairs(tags []model.Tag) []string {
+	pairs := make([]string, 0, len(tags))
+	for _, tag := range tags {
+		pairs = append(pairs, tag.Key+":"+tag.Value)
+	}
+	return pairs
+}
+
+func secretTagSummary(tags []model.Tag) string {
+	tagStr := "-"
+	if len(tags) > 0 {
+		tagPairs := secretTagPairs(tags)
+		tagStr = strings.Join(tagPairs, ", ")
+		if len(tagStr) > 50 {
+			tagStr = tagStr[:47] + "..."
+		}
+	}
+	return tagStr
+}
+
+func printSecretsWithTags(secrets []model.Secret, outputFormat OutputFormat) error {
+	switch outputFormat {
+	case OutputFormatJSON:
+		data, err := json.MarshalIndent(secrets, "", "  ")
+		if err != nil {
+			return fmt.Errorf("error marshaling secrets: %w", err)
+		}
+		fmt.Println(string(data))
+	case OutputFormatCSV:
+		csvWriter := NewCSVWriter()
+		csvWriter.WriteHeader("KEY", "TAGS")
+		for _, secret := range secrets {
+			tagPairs := secretTagPairs(secret.Tags)
+			csvWriter.WriteRow(secret.Name, strings.Join(tagPairs, "; "))
+		}
+		return csvWriter.Flush()
+	default:
+		// Print as table
+		w := tabwriter.NewWriter(os.Stdout, 0, 0, 3, ' ', 0)
+		_, _ = fmt.Fprintln(w, "KEY\tTAGS")
+		for _, secret := range secrets {
+			tagStr := secretTagSummary(secret.Tags)
+			_, _ = fmt.Fprintf(w, "%s\t%s\n", secret.Name, tagStr)
+		}
+		return w.Flush()
+	}
+	return nil
 }

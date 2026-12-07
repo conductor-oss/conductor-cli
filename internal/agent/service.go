@@ -17,7 +17,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 )
 
 // frameworkSkill is the framework marker inferred for skill-backed agent definitions.
@@ -68,7 +67,7 @@ func (s *service) CheckSupported(ctx context.Context) error {
 // framework, starts it through the framework envelope — mirroring the AgentSpan CLI.
 func (s *service) Run(ctx context.Context, req RunRequest) (Execution, error) {
 	if req.Name == "" && len(req.Definition) == 0 {
-		return Execution{}, fmt.Errorf("run requires either an inline definition or a registered agent name")
+		return Execution{}, errors.New("run requires either an inline definition or a registered agent name")
 	}
 	if req.Name != "" && len(req.Definition) == 0 {
 		def, err := s.client.Get(ctx, req.Name, nil)

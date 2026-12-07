@@ -36,24 +36,24 @@ import (
 )
 
 var (
-	// Version information - set via ldflags at build time
-	Version = "dev"
-	Commit  = "none"
-	Date    = "unknown"
+	// Optional build metadata overrides set through linker flags.
+	Version = ""
+	Commit  = ""
+	Date    = ""
 )
 
 var NAME = "conductor"
 
 var (
-	cfgFile    string
-	profile    string
-	url        string
-	key        string
-	secret     string
-	token      string
-	verbose    bool
-	yes        bool
-	serverType string
+	cfgFile              string
+	profile              string
+	configuredServerURL  string
+	configuredAuthKey    string
+	secret               string
+	token                string
+	verbose              bool
+	yes                  bool
+	configuredServerType string
 )
 
 // confirmDeletion prompts user for confirmation unless --yes flag is set
@@ -65,14 +65,14 @@ func confirmDeletion(resourceType, resourceName string) bool {
 
 	fmt.Printf("Are you sure you want to delete %s '%s'? (y/N): ", resourceType, resourceName)
 	var response string
-	fmt.Scanln(&response)
+	_, _ = fmt.Scanln(&response)
 	response = strings.ToLower(strings.TrimSpace(response))
 	return response == "y" || response == "yes"
 }
 
 // isEnterpriseServer checks if the configured server type is Enterprise
 func isEnterpriseServer() bool {
-	return strings.ToUpper(serverType) == "ENTERPRISE"
+	return strings.ToUpper(configuredServerType) == "ENTERPRISE"
 }
 
 // localOnlyCommands are the top-level commands that run entirely on the local
@@ -98,10 +98,9 @@ func isLocalOnlyCommand(cmd *cobra.Command) bool {
 }
 
 var rootCmd = &cobra.Command{
-	Use:     NAME,
-	Short:   "conductor",
-	Long:    "CLI for Conductor",
-	Version: fmt.Sprintf("%s (commit: %s, built: %s)", Version, Commit, Date),
+	Use:   NAME,
+	Short: "conductor",
+	Long:  "CLI for Conductor",
 	PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
 		// Suppress debug logs from conductor-go SDK at runtime
 		stdlog.SetOutput(io.Discard)
@@ -128,33 +127,33 @@ var rootCmd = &cobra.Command{
 		}
 
 		// Get configuration values from Viper (which handles flags, env vars, and config file)
-		url = viper.GetString("server")
-		key = viper.GetString("auth-key")
+		configuredServerURL = viper.GetString("server")
+		configuredAuthKey = viper.GetString("auth-key")
 		secret = viper.GetString("auth-secret")
 		token = viper.GetString("auth-token")
-		serverType = viper.GetString("server-type")
+		configuredServerType = viper.GetString("server-type")
 
 		// Set default server type if not provided
-		if serverType == "" {
-			serverType = "OSS"
+		if configuredServerType == "" {
+			configuredServerType = "OSS"
 		}
 
 		// Auto-detect server if not configured
-		if url == "" {
+		if configuredServerURL == "" {
 			detectedURL, err := detectOrPromptServer()
 			if err != nil {
 				return err
 			}
-			url = detectedURL
+			configuredServerURL = detectedURL
 		}
 
 		// Ensure URL has /api suffix for SDK
-		url = strings.TrimSuffix(url, "/")
-		if !strings.HasSuffix(url, "/api") {
-			url = url + "/api"
+		configuredServerURL = strings.TrimSuffix(configuredServerURL, "/")
+		if !strings.HasSuffix(configuredServerURL, "/api") {
+			configuredServerURL += "/api"
 		}
 
-		httpSettings := settings.NewHttpSettings(url)
+		httpSettings := newConductorHTTPSettings(configuredServerURL)
 
 		var apiClient *client.APIClient
 		var agentTokens transport.TokenProvider
@@ -175,7 +174,7 @@ var rootCmd = &cobra.Command{
 				tokenManager,
 			)
 			agentTokens = newTokenProvider(tokenManager, httpSettings)
-		} else if key != "" && secret != "" {
+		} else if configuredAuthKey != "" && secret != "" {
 			cachedToken := viper.GetString("cached-token")
 			cachedExpiry := viper.GetInt64("cached-token-expiry")
 
@@ -186,7 +185,7 @@ var rootCmd = &cobra.Command{
 			}
 
 			tokenManager := NewCachedTokenManager(
-				key,
+				configuredAuthKey,
 				secret,
 				cachedToken,
 				cachedExpiry,
@@ -215,8 +214,9 @@ var rootCmd = &cobra.Command{
 		// endpoints are not part of the conductor-go SDK. agentTokens is nil when no
 		// credentials are configured (anonymous access).
 		internal.SetTransport(transport.Config{
-			BaseURL: url,
-			Tokens:  agentTokens,
+			BaseURL:   configuredServerURL,
+			Tokens:    agentTokens,
+			UserAgent: userAgent(),
 		})
 
 		return nil
@@ -299,11 +299,11 @@ func initConfig() {
 		viper.SetEnvPrefix("CONDUCTOR")
 		viper.AutomaticEnv()
 
-		viper.BindEnv("server", "CONDUCTOR_SERVER_URL")
-		viper.BindEnv("auth-key", "CONDUCTOR_AUTH_KEY")
-		viper.BindEnv("auth-secret", "CONDUCTOR_AUTH_SECRET")
-		viper.BindEnv("auth-token", "CONDUCTOR_AUTH_TOKEN")
-		viper.BindEnv("server-type", "CONDUCTOR_SERVER_TYPE")
+		_ = viper.BindEnv("server", "CONDUCTOR_SERVER_URL")
+		_ = viper.BindEnv("auth-key", "CONDUCTOR_AUTH_KEY")
+		_ = viper.BindEnv("auth-secret", "CONDUCTOR_AUTH_SECRET")
+		_ = viper.BindEnv("auth-token", "CONDUCTOR_AUTH_TOKEN")
+		_ = viper.BindEnv("server-type", "CONDUCTOR_SERVER_TYPE")
 	} else {
 		// A missing file is not an error; only a file that was read is a source.
 		if err := viper.ReadInConfig(); err == nil {
@@ -322,9 +322,9 @@ func reportConfigSources() {
 
 	switch {
 	case res.EnvBound:
-		fmt.Fprintf(os.Stdout, "Using environment variables\n")
+		_, _ = fmt.Fprintf(os.Stdout, "Using environment variables\n")
 	case res.File != "":
-		fmt.Fprintf(os.Stdout, "Using config file: %s\n", res.File)
+		_, _ = fmt.Fprintf(os.Stdout, "Using config file: %s\n", res.File)
 	}
 	for _, key := range cliconfig.Keys {
 		src := res.SourceOf(key)
@@ -332,7 +332,7 @@ func reportConfigSources() {
 			continue
 		}
 		// The full path is already on the line above.
-		fmt.Fprintf(os.Stdout, "Using %s: %s (%s)\n", key, cliconfig.Mask(key, viper.GetString(key)), src.ShortString())
+		_, _ = fmt.Fprintf(os.Stdout, "Using %s: %s (%s)\n", key, cliconfig.Mask(key, viper.GetString(key)), src.ShortString())
 	}
 }
 
@@ -409,12 +409,12 @@ func init() {
 	rootCmd.PersistentFlags().BoolVarP(&yes, "yes", "y", false, "confirm yes")
 
 	// Bind flags to viper
-	viper.BindPFlag("server", rootCmd.PersistentFlags().Lookup("server"))
-	viper.BindPFlag("auth-key", rootCmd.PersistentFlags().Lookup("auth-key"))
-	viper.BindPFlag("auth-secret", rootCmd.PersistentFlags().Lookup("auth-secret"))
-	viper.BindPFlag("auth-token", rootCmd.PersistentFlags().Lookup("auth-token"))
-	viper.BindPFlag("server-type", rootCmd.PersistentFlags().Lookup("server-type"))
-	viper.BindPFlag("verbose", rootCmd.PersistentFlags().Lookup("verbose"))
+	_ = viper.BindPFlag("server", rootCmd.PersistentFlags().Lookup("server"))
+	_ = viper.BindPFlag("auth-key", rootCmd.PersistentFlags().Lookup("auth-key"))
+	_ = viper.BindPFlag("auth-secret", rootCmd.PersistentFlags().Lookup("auth-secret"))
+	_ = viper.BindPFlag("auth-token", rootCmd.PersistentFlags().Lookup("auth-token"))
+	_ = viper.BindPFlag("server-type", rootCmd.PersistentFlags().Lookup("server-type"))
+	_ = viper.BindPFlag("verbose", rootCmd.PersistentFlags().Lookup("verbose"))
 
 	// Mark mutually exclusive flags
 	rootCmd.MarkFlagsMutuallyExclusive("auth-key", "auth-token")

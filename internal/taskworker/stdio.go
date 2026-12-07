@@ -28,10 +28,10 @@ import (
 
 // stdioResult is the JSON contract a stdio worker writes to its stdout.
 type stdioResult struct {
-	Status string                 `json:"status"`
-	Output map[string]interface{} `json:"output,omitempty"`
-	Logs   []string               `json:"logs,omitempty"`
-	Reason string                 `json:"reason,omitempty"`
+	Status string         `json:"status"`
+	Output map[string]any `json:"output,omitempty"`
+	Logs   []string       `json:"logs,omitempty"`
+	Reason string         `json:"reason,omitempty"`
 }
 
 // StdioOptions configures a StdioHandler.
@@ -86,6 +86,7 @@ func (h *StdioHandler) Handle(ctx context.Context, t Task) Result {
 		defer cancel()
 	}
 
+	// #nosec G204 -- The CLI intentionally runs the locally configured program and arguments.
 	cmd := exec.CommandContext(execCtx, h.opts.Command, h.opts.Args...)
 	cmd.Env = append(cmd.Environ(),
 		"TASK_TYPE="+t.Type,

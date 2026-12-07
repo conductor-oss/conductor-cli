@@ -43,9 +43,10 @@ type TokenProvider interface {
 // calls reuse Conductor's server URL and authentication — no second config, no second
 // auth path.
 type Config struct {
-	BaseURL string
-	Tokens  TokenProvider // nil => anonymous
-	HTTP    *http.Client  // nil => defaultClient
+	UserAgent string
+	BaseURL   string
+	Tokens    TokenProvider // nil => anonymous
+	HTTP      *http.Client  // nil => defaultClient
 }
 
 // defaultClient has no timeout on purpose: request lifetime is governed by the
@@ -74,7 +75,10 @@ func (c Config) Do(ctx context.Context, method, path string, body io.Reader, hea
 			req.Header.Add(k, v)
 		}
 	}
-	if err := c.applyAuth(ctx, req); err != nil {
+	if c.UserAgent != "" {
+		req.Header.Set("User-Agent", c.UserAgent)
+	}
+	if err = c.applyAuth(ctx, req); err != nil {
 		return nil, err
 	}
 
@@ -107,7 +111,7 @@ func (c Config) DoJSON(ctx context.Context, method, path string, reqBody, respBo
 	if err != nil {
 		return err
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	if respBody == nil {
 		_, _ = io.Copy(io.Discard, resp.Body)
@@ -153,7 +157,7 @@ func (e *APIError) Error() string {
 
 // newAPIError reads and closes resp.Body and builds an *APIError from it.
 func newAPIError(method, path string, resp *http.Response) *APIError {
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	raw, _ := io.ReadAll(resp.Body)
 
 	apiErr := &APIError{Status: resp.StatusCode, Method: method, Path: path}

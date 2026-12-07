@@ -6,6 +6,7 @@ require (
 	github.com/antihax/optional v1.0.0
 	github.com/charmbracelet/fang v0.4.3
 	github.com/conductor-sdk/conductor-go v1.10.2
+	github.com/creack/pty v1.1.24
 	github.com/dop251/goja v0.0.0-20251008123653-cf18d89f3cf6
 	github.com/dop251/goja_nodejs v0.0.0-20230322100729-2550c7b6c124
 	github.com/golang-jwt/jwt/v5 v5.3.0
