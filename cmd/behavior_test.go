@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -71,6 +72,15 @@ func runCLI(t *testing.T, args ...string) (int, string, string) {
 		t.Fatal(err)
 	}
 	return command.ProcessState.ExitCode(), out.String(), stderr.String()
+}
+
+func TestCLIVersionIncludesBuildMetadata(t *testing.T) {
+	t.Parallel()
+	code, out, stderr := runCLI(t, "--version")
+	want := fmt.Sprintf("conductor version %s (commit: %s, built: %s)\n", Version, Commit, Date)
+	if code != 0 || stderr != "" || out != want {
+		t.Fatalf("exit=%d stdout=%q stderr=%q; want stdout=%q", code, out, stderr, want)
+	}
 }
 
 func TestCLIHelpWithoutConfiguration(t *testing.T) {

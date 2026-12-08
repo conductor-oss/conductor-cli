@@ -231,7 +231,7 @@ var rootCmd = &cobra.Command{
 
 func Execute(ctx context.Context) {
 	configureCompletion(rootCmd)
-	if err := fang.Execute(ctx, rootCmd, fang.WithErrorHandler(createAPIKeyErrorHandler)); err != nil {
+	if err := fang.Execute(ctx, rootCmd, fang.WithVersion(rootCmd.Version), fang.WithErrorHandler(createAPIKeyErrorHandler)); err != nil {
 		os.Exit(1)
 	}
 }
