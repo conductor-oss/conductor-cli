@@ -1,4 +1,4 @@
-Discover and manage integrations (Enterprise only).
+Discover and manage integrations.
 
 # CREATE FROM JSON
 

@@ -16,16 +16,16 @@ conductor workflow list
 
 Leave the profile name empty to save the default connection. Enter the server URL,
 including any deployment path before /api. The CLI appends /api when it is absent.
-Choose OSS for Conductor OSS or Enterprise for Orkes Conductor.
+Set the server type to `Enterprise`.
 Press Enter to retain an existing setting.
 
-A local OSS development server normally needs no credentials:
+A local development server normally needs no credentials:
 
 ```
 conductor --server http://localhost:8080/api workflow list
 ```
 
-For Enterprise, the save command offers an application key and secret or an
+The save command offers an application key and secret or an
 authentication token. Key credentials are exchanged for a JWT and the CLI caches
 that token. A directly supplied auth token takes precedence over key credentials.
 
@@ -61,16 +61,17 @@ it skips the profile-name prompt when saving but still prompts for settings.
 For unattended use, set the connection variables needed by the command:
 
 * CONDUCTOR_SERVER_URL: server URL.
-* CONDUCTOR_SERVER_TYPE: OSS (default) or Enterprise.
+* CONDUCTOR_SERVER_TYPE: set to `Enterprise`.
 * CONDUCTOR_AUTH_KEY and CONDUCTOR_AUTH_SECRET: application key credentials.
 * CONDUCTOR_AUTH_TOKEN: an authentication token, as an alternative to key credentials.
 * CONDUCTOR_PROFILE: select a saved profile instead.
 
-For a local OSS server:
+For an authenticated connection:
 
 ```
-export CONDUCTOR_SERVER_URL=http://localhost:8080/api
-export CONDUCTOR_SERVER_TYPE=OSS
+export CONDUCTOR_SERVER_URL=https://conductor.example.com/api
+export CONDUCTOR_SERVER_TYPE=Enterprise
+export CONDUCTOR_AUTH_TOKEN=your-token
 conductor workflow list
 ```
 

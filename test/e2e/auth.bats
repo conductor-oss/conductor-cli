@@ -6,7 +6,7 @@
 #
 # Tagged both orkes-only and unauthenticated, because it needs a *secured* server
 # reached *without* credentials:
-#   - orkes-only:      against OSS, anonymous access is legitimate, so commands
+#   - orkes-only:      the local server permits anonymous access, so commands
 #                      succeed and the "should fail" assertions are invalid.
 #   - unauthenticated: it must be excluded from any run that supplies
 #                      CONDUCTOR_AUTH_KEY/SECRET, or the calls succeed and the

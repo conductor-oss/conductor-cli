@@ -28,7 +28,7 @@ Use --full to include the returned run details:
 conductor workflow start --workflow my_workflow --sync --full
 ```
 
-Available on OSS and Enterprise. The server limits the wait;
+Available on Conductor. The server limits the wait;
 a response can arrive while the workflow is still running.
 Inspect its status rather than treating the CLI's exit code as workflow success.
 Use --wait-until TASK_REFERENCE to wait for a particular task reference instead.

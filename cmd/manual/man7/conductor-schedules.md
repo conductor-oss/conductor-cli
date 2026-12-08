@@ -6,7 +6,7 @@ conductor-schedules - run workflows on a recurring schedule
 
 # CREATE A SCHEDULE
 
-Available on OSS and Enterprise with the scheduler enabled.
+Requires the scheduler to be enabled.
 Register the workflow before scheduling it.
 
 Run my_workflow daily at noon UTC:

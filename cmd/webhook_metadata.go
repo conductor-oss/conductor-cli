@@ -77,7 +77,7 @@ var (
 
 func list(cmd *cobra.Command, args []string) error {
 	if !isEnterpriseServer() {
-		return errors.New("not supported in OSS Conductor")
+		return errors.New("command requires a different server connection type; use --server-type Enterprise or set CONDUCTOR_SERVER_TYPE=Enterprise")
 	}
 
 	webhookClient := internal.GetWebhooksConfigClient()
@@ -143,7 +143,7 @@ func list(cmd *cobra.Command, args []string) error {
 
 func deleteWebhook(cmd *cobra.Command, args []string) error {
 	if !isEnterpriseServer() {
-		return errors.New("not supported in OSS Conductor")
+		return errors.New("command requires a different server connection type; use --server-type Enterprise or set CONDUCTOR_SERVER_TYPE=Enterprise")
 	}
 
 	var id string
@@ -185,7 +185,7 @@ func deleteWebhook(cmd *cobra.Command, args []string) error {
 
 func get(cmd *cobra.Command, args []string) error {
 	if !isEnterpriseServer() {
-		return errors.New("not supported in OSS Conductor")
+		return errors.New("command requires a different server connection type; use --server-type Enterprise or set CONDUCTOR_SERVER_TYPE=Enterprise")
 	}
 
 	if len(args) == 0 {
@@ -206,7 +206,7 @@ func get(cmd *cobra.Command, args []string) error {
 
 func create(cmd *cobra.Command, args []string) error {
 	if !isEnterpriseServer() {
-		return errors.New("not supported in OSS Conductor")
+		return errors.New("command requires a different server connection type; use --server-type Enterprise or set CONDUCTOR_SERVER_TYPE=Enterprise")
 	}
 
 	name, _ := cmd.Flags().GetString("name")
@@ -282,7 +282,7 @@ func create(cmd *cobra.Command, args []string) error {
 
 func updateWebhook(cmd *cobra.Command, args []string) error {
 	if !isEnterpriseServer() {
-		return errors.New("not supported in OSS Conductor")
+		return errors.New("command requires a different server connection type; use --server-type Enterprise or set CONDUCTOR_SERVER_TYPE=Enterprise")
 	}
 
 	if len(args) == 0 {

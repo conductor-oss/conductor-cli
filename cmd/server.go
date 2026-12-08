@@ -614,14 +614,9 @@ func startServer(cmd *cobra.Command, args []string) error {
 	// regardless of the downloaded jar's baked default; agentspan.embedded resolves from it.
 	javaArgs = append(javaArgs, localServerArgs()...)
 
-	serverTypeDisplay := "OSS"
-	if serverType == serverTypeOrkes {
-		serverTypeDisplay = "Orkes"
-	}
-
 	if foreground {
 		// Run in foreground
-		fmt.Printf("Starting %s Conductor server (version: %s) on port %d (foreground mode)...\n", serverTypeDisplay, version, port)
+		fmt.Printf("Starting Conductor server (version: %s) on port %d (foreground mode)...\n", version, port)
 		fmt.Println("Press Ctrl+C to stop")
 		fmt.Println()
 
@@ -635,7 +630,7 @@ func startServer(cmd *cobra.Command, args []string) error {
 	}
 
 	// Run in background
-	fmt.Printf("Starting %s Conductor server (version: %s) on port %d...\n", serverTypeDisplay, version, port)
+	fmt.Printf("Starting Conductor server (version: %s) on port %d...\n", version, port)
 
 	// Ensure server directory exists for log file
 	serverDir, _ := getServerDir()
@@ -903,7 +898,7 @@ func saveServerPort(port int) {
 	_ = state.save()
 }
 
-// startLocalServer starts a local OSS Conductor server in background mode on the given port.
+// startLocalServer starts a local Conductor server in background mode on the given port.
 // This is a reusable version of the start logic for auto-detection flows.
 //
 //nolint:gocyclo // Download, background process ownership, and readiness need a separate refactor.
@@ -971,7 +966,7 @@ func startLocalServer(port int) error {
 	// Enable AI integration + embedded AgentSpan by default (see startServer for rationale).
 	javaArgs = append(javaArgs, localServerArgs()...)
 
-	fmt.Printf("Starting OSS Conductor server (version: %s) on port %d...\n", version, port)
+	fmt.Printf("Starting Conductor server (version: %s) on port %d...\n", version, port)
 
 	// Ensure server directory exists for log file
 	serverDir, _ := getServerDir()
@@ -1034,7 +1029,7 @@ func init() {
 	serverStartCmd.Flags().Int("port", defaultPort, "Port to run the server on")
 	serverStartCmd.Flags().BoolP("foreground", "f", false, "Run server in foreground (don't daemonize)")
 	serverStartCmd.Flags().String("version", "latest", "Server version to download and run (e.g., 'latest', '3.32.0')")
-	serverStartCmd.Flags().Bool("oss", false, "Use open-source Conductor server (default)")
+	serverStartCmd.Flags().Bool("oss", false, "Use the default local Conductor server")
 	serverStartCmd.Flags().Bool("orkes", false, "Use Orkes Conductor server (coming soon)")
 	serverStartCmd.MarkFlagsMutuallyExclusive("oss", "orkes")
 
@@ -1044,7 +1039,7 @@ func init() {
 
 	// Update command flags
 	serverUpdateCmd.Flags().String("version", "latest", "Server version to update (e.g., 'latest', '3.32.0')")
-	serverUpdateCmd.Flags().Bool("oss", false, "Use open-source Conductor server (default)")
+	serverUpdateCmd.Flags().Bool("oss", false, "Use the default local Conductor server")
 	serverUpdateCmd.Flags().Bool("orkes", false, "Use Orkes Conductor server (coming soon)")
 	serverUpdateCmd.MarkFlagsMutuallyExclusive("oss", "orkes")
 

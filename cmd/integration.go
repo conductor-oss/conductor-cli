@@ -417,7 +417,7 @@ func (saved *savedConnection) applyPatch(patch map[string]json.RawMessage) error
 func newIntegrationSubcommand(use, help string, args cobra.PositionalArgs, run func(*cobra.Command, []string) (any, error)) *cobra.Command {
 	c := &cobra.Command{Use: use, Short: help, Args: args, SilenceUsage: true, RunE: func(c *cobra.Command, a []string) error {
 		if !isEnterpriseServer() {
-			return errors.New("connected apps are not supported in OSS Conductor. If this profile points to Orkes Conductor, use --server-type Enterprise or set CONDUCTOR_SERVER_TYPE=Enterprise")
+			return errors.New("connected apps require --server-type Enterprise or CONDUCTOR_SERVER_TYPE=Enterprise")
 		}
 		v, err := run(c, a)
 		if err != nil {

@@ -2,7 +2,7 @@
 
 # NAME
 
-conductor-server - run a local OSS server for development
+conductor-server - run a local Conductor server for development
 
 # START AND CONNECT
 
@@ -14,7 +14,7 @@ conductor server status
 conductor --server http://localhost:8080/api workflow list
 ```
 
-The CLI downloads and starts an OSS server in the background on port 8080. It
+The CLI downloads and starts a Conductor server in the background on port 8080. It
 reuses the cached JAR on later starts. The API is at http://localhost:8080/api;
 the UI is at http://localhost:8080.
 
@@ -67,10 +67,9 @@ conductor server start
 
 For a pinned release, pass the same --version VERSION to update and start.
 
-# ENTERPRISE SERVERS
+# REMOTE SERVERS
 
-Local server management supports OSS only. For Enterprise, connect to an existing
-server using config save and choose Enterprise as the server type.
+To connect to an existing server, use config save to store its URL and credentials.
 See **conductor-configuration(7)**.
 
 # SEE ALSO

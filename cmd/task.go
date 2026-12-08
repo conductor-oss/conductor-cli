@@ -417,10 +417,10 @@ func updateTaskByRefName(cmd *cobra.Command, args []string) error {
 	return nil
 }
 
-// signalUnsupportedOnOSS restricts signal commands to Enterprise connections.
+// signalUnsupportedOnOSS checks the connection type required by signal commands.
 func signalUnsupportedOnOSS() error {
 	if !isEnterpriseServer() {
-		return errors.New("task signal is not supported in OSS Conductor; signal operations are only available in Orkes Conductor (Enterprise)")
+		return errors.New("task signal requires --server-type Enterprise or CONDUCTOR_SERVER_TYPE=Enterprise")
 	}
 	return nil
 }

@@ -1,1 +1,1 @@
-Manage webhooks (Enterprise only).
+Manage webhooks.

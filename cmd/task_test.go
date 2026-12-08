@@ -42,8 +42,8 @@ func TestSignalUnsupportedOnOSS(t *testing.T) {
 				if err == nil {
 					t.Fatalf("signalUnsupportedOnOSS() with configuredServerType=%q = nil, want error", tt.serverVal)
 				}
-				if !strings.Contains(err.Error(), "not supported in OSS Conductor") {
-					t.Errorf("error %q does not mention OSS Conductor", err.Error())
+				if !strings.Contains(err.Error(), "requires --server-type Enterprise") {
+					t.Errorf("error %q does not explain the required connection type", err.Error())
 				}
 			} else if err != nil {
 				t.Errorf("signalUnsupportedOnOSS() with configuredServerType=%q = %v, want nil", tt.serverVal, err)

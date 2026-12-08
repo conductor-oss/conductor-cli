@@ -7,7 +7,7 @@ conductor-workers - run task workers and return results
 # RUN A STDIO WORKER
 
 A stdio worker is a program that reads a task from stdin and writes one JSON result
-to stdout. It works with OSS and Enterprise servers. Register the task definition
+to stdout. Register the task definition
 and use its name as --type:
 
 ```
@@ -62,8 +62,7 @@ shutdown, and environment variables.
 
 **conductor-worker-js(1)** runs a local script in an embedded JavaScript engine.
 **conductor-worker-list-remote(1)** and **conductor-worker-remote(1)** discover and
-run code from a worker-code registry. These commands are experimental; registry
-access is Enterprise only and requires the worker-code registry.
+run code from a worker-code registry. These commands are experimental and require the worker-code registry.
 
 # SEE ALSO
 

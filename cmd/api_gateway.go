@@ -30,7 +30,7 @@ import (
 )
 
 const (
-	errAPIGatewayEnterpriseOnly = "API Gateway management is only available in Enterprise. Not supported in OSS Conductor"
+	errAPIGatewayEnterpriseOnly = "API Gateway management requires --server-type Enterprise or CONDUCTOR_SERVER_TYPE=Enterprise"
 )
 
 var (

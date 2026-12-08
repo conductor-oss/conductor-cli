@@ -1,5 +1,5 @@
-Manage workflow definitions, executions, tasks, and workers on Conductor OSS or
-Orkes Conductor. Commands use a saved connection, environment settings, or flags.
+Manage workflow definitions, executions, tasks, and workers on Conductor.
+Commands use a saved connection, environment settings, or flags.
 
 # QUICK START
 
@@ -10,11 +10,11 @@ conductor config save
 conductor workflow list
 ```
 
-Choose OSS for an OSS server or Enterprise for Orkes Conductor. Enterprise
-connections commonly use an application key and secret or an authentication token.
+Set the server type to `Enterprise` and authenticate with an application key and
+secret or an authentication token.
 See **conductor-configuration(7)** for profiles and unattended use.
 
-For local development, install Java 25+ and start an OSS server:
+For local development, install Java 25+ and start a Conductor server:
 
 ```
 conductor server start

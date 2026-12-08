@@ -13,8 +13,8 @@
 # datasource (see #104 — `server start` writes c123.db into the current working
 # directory with no flag to override).
 #
-# venue:oss only — these commands manage a local OSS jar and are meaningless
-# against a remote Enterprise server.
+# These commands manage the local server JAR and must run against a
+# CLI-managed local server.
 
 # bats file_tags=tier:pr,oss-only,needs:server
 

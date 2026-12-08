@@ -267,7 +267,7 @@ func workerChildEnv() []string {
 
 func listRemoteWorkers(cmd *cobra.Command, args []string) error {
 	if !isEnterpriseServer() {
-		return errors.New("not supported in OSS Conductor")
+		return errors.New("command requires a different server connection type; use --server-type Enterprise or set CONDUCTOR_SERVER_TYPE=Enterprise")
 	}
 
 	namespace, _ := cmd.Flags().GetString("namespace")
@@ -336,7 +336,7 @@ func listRemoteWorkers(cmd *cobra.Command, args []string) error {
 
 func runRemoteWorker(cmd *cobra.Command, args []string) error {
 	if !isEnterpriseServer() {
-		return errors.New("not supported in OSS Conductor")
+		return errors.New("command requires a different server connection type; use --server-type Enterprise or set CONDUCTOR_SERVER_TYPE=Enterprise")
 	}
 
 	taskType, _ := cmd.Flags().GetString("type")

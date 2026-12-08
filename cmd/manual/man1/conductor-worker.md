@@ -74,7 +74,7 @@ body becoming task output.
 
 # REMOTE WORKERS
 
-Run a worker from the remote registry (experimental, Enterprise only).
+Run a worker from the remote registry (experimental).
 Requires the worker-code registry.
 
 ```
@@ -96,7 +96,7 @@ conductor worker remote --type greet_task \
 
 # LIST REMOTE WORKERS
 
-List workers in the worker-code registry (experimental, Enterprise only).
+List workers in the worker-code registry (experimental).
 
 Use --namespace to select a namespace:
 

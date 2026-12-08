@@ -40,7 +40,7 @@ require_llm() {
 }
 
 # Helper: skip when the server has no Agents API. Not every Conductor deployment
-# enables it — including the Enterprise server CI targets, which answers
+# enables it — including the remote server CI targets, which answers
 # "Agents API is not available on this Conductor server". That is a deployment fact,
 # not a CLI defect, so skip rather than fail. Applied per test rather than in
 # setup() so the offline `agent init` tests still run everywhere.

@@ -1,1 +1,1 @@
-Manage secrets (Enterprise only).
+Manage secrets.

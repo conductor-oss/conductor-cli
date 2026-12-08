@@ -133,7 +133,7 @@ var (
 
 func listSecrets(cmd *cobra.Command, args []string) error {
 	if !isEnterpriseServer() {
-		return errors.New("not supported in OSS Conductor")
+		return errors.New("command requires a different server connection type; use --server-type Enterprise or set CONDUCTOR_SERVER_TYPE=Enterprise")
 	}
 
 	secretClient := internal.GetSecretsClient()
@@ -193,7 +193,7 @@ func listSecrets(cmd *cobra.Command, args []string) error {
 
 func getSecret(cmd *cobra.Command, args []string) error {
 	if !isEnterpriseServer() {
-		return errors.New("not supported in OSS Conductor")
+		return errors.New("command requires a different server connection type; use --server-type Enterprise or set CONDUCTOR_SERVER_TYPE=Enterprise")
 	}
 
 	if len(args) == 0 {
@@ -222,7 +222,7 @@ func getSecret(cmd *cobra.Command, args []string) error {
 
 func putSecret(cmd *cobra.Command, args []string) error {
 	if !isEnterpriseServer() {
-		return errors.New("not supported in OSS Conductor")
+		return errors.New("command requires a different server connection type; use --server-type Enterprise or set CONDUCTOR_SERVER_TYPE=Enterprise")
 	}
 
 	if len(args) == 0 {
@@ -273,7 +273,7 @@ func putSecret(cmd *cobra.Command, args []string) error {
 
 func deleteSecret(cmd *cobra.Command, args []string) error {
 	if !isEnterpriseServer() {
-		return errors.New("not supported in OSS Conductor")
+		return errors.New("command requires a different server connection type; use --server-type Enterprise or set CONDUCTOR_SERVER_TYPE=Enterprise")
 	}
 
 	if len(args) == 0 {
@@ -302,7 +302,7 @@ func deleteSecret(cmd *cobra.Command, args []string) error {
 
 func existsSecret(cmd *cobra.Command, args []string) error {
 	if !isEnterpriseServer() {
-		return errors.New("not supported in OSS Conductor")
+		return errors.New("command requires a different server connection type; use --server-type Enterprise or set CONDUCTOR_SERVER_TYPE=Enterprise")
 	}
 
 	if len(args) == 0 {
@@ -330,7 +330,7 @@ func existsSecret(cmd *cobra.Command, args []string) error {
 
 func tagList(cmd *cobra.Command, args []string) error {
 	if !isEnterpriseServer() {
-		return errors.New("not supported in OSS Conductor")
+		return errors.New("command requires a different server connection type; use --server-type Enterprise or set CONDUCTOR_SERVER_TYPE=Enterprise")
 	}
 
 	if len(args) == 0 {
@@ -390,7 +390,7 @@ func tagList(cmd *cobra.Command, args []string) error {
 
 func tagAdd(cmd *cobra.Command, args []string) error {
 	if !isEnterpriseServer() {
-		return errors.New("not supported in OSS Conductor")
+		return errors.New("command requires a different server connection type; use --server-type Enterprise or set CONDUCTOR_SERVER_TYPE=Enterprise")
 	}
 
 	if len(args) == 0 {
@@ -432,7 +432,7 @@ func tagAdd(cmd *cobra.Command, args []string) error {
 
 func tagDelete(cmd *cobra.Command, args []string) error {
 	if !isEnterpriseServer() {
-		return errors.New("not supported in OSS Conductor")
+		return errors.New("command requires a different server connection type; use --server-type Enterprise or set CONDUCTOR_SERVER_TYPE=Enterprise")
 	}
 
 	if len(args) == 0 {
@@ -474,7 +474,7 @@ func tagDelete(cmd *cobra.Command, args []string) error {
 
 func cacheClear(cmd *cobra.Command, args []string) error {
 	if !isEnterpriseServer() {
-		return errors.New("not supported in OSS Conductor")
+		return errors.New("command requires a different server connection type; use --server-type Enterprise or set CONDUCTOR_SERVER_TYPE=Enterprise")
 	}
 
 	local, _ := cmd.Flags().GetBool("local")

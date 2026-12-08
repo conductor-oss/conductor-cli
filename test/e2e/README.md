@@ -3,7 +3,7 @@
 Bats suites that drive the built `conductor` binary against a real Conductor
 server. See [ADR-0001](../../docs/adr/0001-e2e-tests-are-tag-selected-bats-suites.md)
 for why bats and why tags; see [CONTEXT.md](../../CONTEXT.md) for the meaning of
-*tier*, *venue* and *Orkes-only*.
+*tier*, *venue* and *local server suite*.
 
 ## Prerequisites
 
@@ -16,7 +16,7 @@ Run from the **repository root**, not from this directory.
 
 ## Running
 
-Against a local OSS server:
+Against a local Conductor server:
 
 ```bash
 conductor server start --version 3.32.0   # from a scratch dir, see note below
@@ -45,7 +45,7 @@ pins a published version instead of building the server from source, why no olde
 is pinned, and how to recover the source build if fidelity against unreleased `main` is
 needed.
 
-Against an Orkes server:
+Against a remote Conductor server:
 
 ```bash
 export CONDUCTOR_SERVER_URL=https://your-server/api
@@ -74,7 +74,7 @@ bats test/e2e/agent.bats
 bats --count --filter-tags 'tier:pr,!orkes-only' test/e2e/
 ```
 
-### What the OSS-safe run should report
+### What the local server run should report
 
 Against the pinned Server Version: 116 tests and **1 skip** on Linux, the `#103`
 Known-broken guard. On macOS expect a second, for absent GNU `timeout(1)`.
@@ -100,7 +100,7 @@ bats --filter-tags 'tier:pr,!orkes-only' test/e2e/ | grep '# skip'
 
 ## Changing which Server Versions CI tests
 
-The OSS-safe suite runs once per pinned Server Version. All the pins live in one place —
+The local server suite runs once per pinned Server Version. All the pins live in one place —
 the `server-versions` job in [`e2e.yml`](../../.github/workflows/e2e.yml):
 
 ```json
@@ -174,8 +174,8 @@ Run each version against its own working directory. Pointing two Server Versions
 |-----|---------|
 | `tier:pr` | Runs on every pull request. Free and deterministic. |
 | `tier:nightly` | Costs money, or depends on a third party, or is non-deterministic. Intended for a nightly cadence; currently run manually only. |
-| `orkes-only` | Requires Orkes Conductor. OSS refuses the operation. |
-| `oss-only` | Requires a local OSS server; meaningless against a remote Orkes server. |
+| `orkes-only` | Runs against the remote server with the required APIs and connection settings. |
+| `oss-only` | Requires the CLI-managed local server. |
 | `unauthenticated` | Needs a *secured* server reached *without* credentials. Must be excluded from authenticated runs. |
 | `needs:llm` | Requires a model provider credential. |
 | `needs:agentspan` | Requires the `agentspan` Python package. |
