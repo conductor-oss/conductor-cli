@@ -153,19 +153,25 @@ func resolveLoginTarget(raw string) (loginTarget, error) {
 	if host == "" {
 		return loginTarget{}, fmt.Errorf("invalid server URL %q", raw)
 	}
-	hostport := host
-	if strings.Contains(host, ":") {
-		hostport = "[" + host + "]" // IPv6 literal
-	}
-	if port := u.Port(); port != "" && !(scheme == "https" && port == "443") && !(scheme == "http" && port == "80") {
-		hostport = net.JoinHostPort(host, port)
-	}
-	origin := scheme + "://" + hostport
+	origin := scheme + "://" + originHost(scheme, host, u.Port())
 	api := origin + "/api"
 	if path := strings.TrimRight(u.Path, "/"); strings.HasSuffix(path, "/api") {
 		api = origin + path
 	}
 	return loginTarget{APIURL: api, UIOrigin: origin, Host: host}, nil
+}
+
+// originHost is host[:port] as a browser's Origin header has it: IPv6
+// literals in brackets, and no port when it's the scheme's default.
+func originHost(scheme, host, port string) string {
+	defaultPort := (scheme == "https" && port == "443") || (scheme == "http" && port == "80")
+	if port != "" && !defaultPort {
+		return net.JoinHostPort(host, port)
+	}
+	if strings.Contains(host, ":") {
+		return "[" + host + "]" // IPv6 literal
+	}
+	return host
 }
 
 // defaultLoginProfile names the profile after the server: "developer" for
@@ -174,7 +180,7 @@ func defaultLoginProfile(host string) string {
 	if host == "developer.orkescloud.com" {
 		return "developer"
 	}
-	label := strings.SplitN(host, ".", 2)[0]
+	label, _, _ := strings.Cut(host, ".")
 	if label == "" || label == "localhost" || net.ParseIP(host) != nil {
 		return "local"
 	}
@@ -212,13 +218,13 @@ func (e *createAPIKeyError) Error() string {
 func createAPIKeyErrorHandler(w io.Writer, styles fang.Styles, err error) {
 	var appErr *createAPIKeyError
 	if errors.As(err, &appErr) {
-		fmt.Fprintln(w, "Error: "+appErr.Error())
+		_, _ = fmt.Fprintln(w, "Error: "+appErr.Error())
 		return
 	}
 	fang.DefaultErrorHandler(w, styles, err)
 }
 
-func createAPIKeyFail(code, format string, a ...interface{}) error {
+func createAPIKeyFail(code, format string, a ...any) error {
 	return &createAPIKeyError{Code: code, Detail: fmt.Sprintf(format, a...)}
 }
 
@@ -352,29 +358,7 @@ func (c *loginCallback) sendOutcome(w http.ResponseWriter, r *http.Request, o lo
 }
 
 func (c *loginCallback) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if r.URL.Path != loginCallbackPath {
-		writeLoginPage(w, http.StatusNotFound, "Not found", "")
-		return
-	}
-	if r.Method != http.MethodPost {
-		writeLoginPage(w, http.StatusMethodNotAllowed, "Method not allowed", "")
-		return
-	}
-	if origin := r.Header.Get("Origin"); origin != "" && origin != "null" && origin != c.uiOrigin {
-		writeLoginPage(w, http.StatusForbidden, "Wrong origin", "This request did not come from "+c.uiOrigin+".")
-		return
-	}
-	r.Body = http.MaxBytesReader(w, r.Body, loginMaxBody)
-	if err := r.ParseForm(); err != nil {
-		writeLoginPage(w, http.StatusBadRequest, "Bad request", "")
-		return
-	}
-	got := r.PostForm.Get("state")
-	if subtle.ConstantTimeCompare([]byte(got), []byte(c.state)) != 1 {
-		c.mu.Lock()
-		c.wrongState++
-		c.mu.Unlock()
-		writeLoginPage(w, http.StatusForbidden, "Wrong sign-in link", "This link was not opened by this CLI. Run conductor auth create-api-key again.")
+	if !c.acceptRequest(w, r) {
 		return
 	}
 	if !c.claim() {
@@ -382,23 +366,67 @@ func (c *loginCallback) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			title: "Already answered", body: "The CLI already got an answer from this page. Check your terminal."}, "")
 		return
 	}
-
 	if e := r.PostForm.Get("error"); e != "" {
-		c.deliver(loginResult{Err: oneLine(e), ErrDetail: oneLine(r.PostForm.Get("error_description"))})
-		if isDenied(e) {
-			c.sendOutcome(w, r, loginOutcome{status: http.StatusOK, result: resultCancelled,
-				title: "Cancelled", body: "The CLI did not get access. You can close this tab."}, "")
-		} else {
-			// Only a code the CLI knows goes back in the URL.
-			reason := ""
-			if _, ok := approvalSteps[e]; ok {
-				reason = e
-			}
-			c.sendOutcome(w, r, loginOutcome{status: http.StatusOK, result: resultFailed,
-				title: "Not connected", body: "The CLI was told the key could not be created. Check your terminal."}, reason)
-		}
+		c.answerBrowserError(w, r, e)
 		return
 	}
+	c.answerKey(w, r)
+}
+
+// acceptRequest answers and returns false for anything but a POST to the
+// callback path, from no or the expected origin, carrying the right state.
+// On true, r.PostForm is parsed.
+func (c *loginCallback) acceptRequest(w http.ResponseWriter, r *http.Request) bool {
+	if r.URL.Path != loginCallbackPath {
+		writeLoginPage(w, http.StatusNotFound, "Not found", "")
+		return false
+	}
+	if r.Method != http.MethodPost {
+		writeLoginPage(w, http.StatusMethodNotAllowed, "Method not allowed", "")
+		return false
+	}
+	if origin := r.Header.Get("Origin"); origin != "" && origin != "null" && origin != c.uiOrigin {
+		writeLoginPage(w, http.StatusForbidden, "Wrong origin", "This request did not come from "+c.uiOrigin+".")
+		return false
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, loginMaxBody)
+	if err := r.ParseForm(); err != nil {
+		writeLoginPage(w, http.StatusBadRequest, "Bad request", "")
+		return false
+	}
+	got := r.PostForm.Get("state")
+	if subtle.ConstantTimeCompare([]byte(got), []byte(c.state)) != 1 {
+		c.mu.Lock()
+		c.wrongState++
+		c.mu.Unlock()
+		writeLoginPage(w, http.StatusForbidden, "Wrong sign-in link", "This link was not opened by this CLI. Run conductor auth create-api-key again.")
+		return false
+	}
+	return true
+}
+
+// answerBrowserError hands the page's error code e to the CLI and tells the
+// page it wasn't connected.
+func (c *loginCallback) answerBrowserError(w http.ResponseWriter, r *http.Request, e string) {
+	c.deliver(loginResult{Err: oneLine(e), ErrDetail: oneLine(r.PostForm.Get("error_description"))})
+	if isDenied(e) {
+		c.sendOutcome(w, r, loginOutcome{status: http.StatusOK, result: resultCancelled,
+			title: "Cancelled", body: "The CLI did not get access. You can close this tab."}, "")
+		return
+	}
+	// Only a code the CLI knows goes back in the URL.
+	reason := ""
+	if _, ok := approvalSteps[e]; ok {
+		reason = e
+	}
+	c.sendOutcome(w, r, loginOutcome{status: http.StatusOK, result: resultFailed,
+		title: "Not connected", body: "The CLI was told the key could not be created. Check your terminal."}, reason)
+}
+
+// answerKey hands the posted key to the CLI and holds the response until the
+// CLI has checked and saved it, so the page never says "connected" for a key
+// the server rejected.
+func (c *loginCallback) answerKey(w http.ResponseWriter, r *http.Request) {
 	res := loginResult{
 		KeyID:   r.PostForm.Get("keyId"),
 		Secret:  r.PostForm.Get("secret"),
@@ -417,8 +445,6 @@ func (c *loginCallback) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			title: "Not delivered", body: "The CLI is no longer waiting. Check your terminal."}, "")
 		return
 	}
-	// Hold the response until the CLI has checked and saved the key, so the
-	// page never says "connected" for a key the server rejected.
 	select {
 	case o := <-reply:
 		c.sendOutcome(w, r, o, "")
@@ -433,7 +459,7 @@ func writeLoginPage(w http.ResponseWriter, status int, title, body string) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(status)
-	fmt.Fprintf(w, `<!doctype html><meta charset="utf-8"><title>%s</title>
+	_, _ = fmt.Fprintf(w, `<!doctype html><meta charset="utf-8"><title>%s</title>
 <body style="font:16px system-ui;max-width:520px;margin:15vh auto;padding:0 16px">
 <h2>%s</h2><p>%s</p></body>`, html.EscapeString(title), html.EscapeString(title), html.EscapeString(body))
 }
@@ -520,7 +546,7 @@ func saveVerifiedProfile(dir, profileName, apiURL, keyID, keySecret string) (str
 }
 
 func writeProfileAtomic(dir, path string, values map[string]string) error {
-	if err := os.MkdirAll(dir, 0755); err != nil {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
 	data, err := yaml.Marshal(values)
@@ -532,17 +558,17 @@ func writeProfileAtomic(dir, path string, values map[string]string) error {
 		return err
 	}
 	tmpName := tmp.Name()
-	defer os.Remove(tmpName) // no-op once renamed
+	defer func() { _ = os.Remove(tmpName) }() // no-op once renamed
 	if err := tmp.Chmod(0600); err != nil {
-		tmp.Close()
+		_ = tmp.Close()
 		return err
 	}
 	if _, err := tmp.Write(data); err != nil {
-		tmp.Close()
+		_ = tmp.Close()
 		return err
 	}
 	if err := tmp.Sync(); err != nil {
-		tmp.Close()
+		_ = tmp.Close()
 		return err
 	}
 	if err := tmp.Close(); err != nil {
@@ -555,13 +581,15 @@ func writeProfileAtomic(dir, path string, values map[string]string) error {
 // got as far as opening a browser or a listener.
 var openBrowser = func(target string) error {
 	var c *exec.Cmd
+	// target is the approval URL the CLI built itself; it's passed as an
+	// argument, never through a shell.
 	switch runtime.GOOS {
 	case "darwin":
-		c = exec.Command("open", target)
+		c = exec.Command("open", target) //nolint:gosec // see above
 	case "windows":
-		c = exec.Command("rundll32", "url.dll,FileProtocolHandler", target)
+		c = exec.Command("rundll32", "url.dll,FileProtocolHandler", target) //nolint:gosec // see above
 	default:
-		c = exec.Command("xdg-open", target)
+		c = exec.Command("xdg-open", target) //nolint:gosec // see above
 	}
 	return c.Start()
 }
@@ -586,17 +614,17 @@ const ossProbePath = "/metadata/workflow/__conductor_cli_probe__"
 // checkNotOSS fails with oss_server when the API answers without credentials.
 // Any other answer, including no answer, leaves the decision to the
 // context.js check.
-func checkNotOSS(apiURL string) error {
-	req, err := http.NewRequest(http.MethodGet, apiURL+ossProbePath, nil)
+func checkNotOSS(ctx context.Context, apiURL string) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, apiURL+ossProbePath, nil)
 	if err != nil {
-		return nil
+		return nil //nolint:nilerr // No probe means no OSS verdict; the context.js check decides.
 	}
 	req.Header.Set("Accept", "application/json")
 	resp, err := (&http.Client{Timeout: createAPIKeyCheckTimeout}).Do(req)
 	if err != nil {
-		return nil
+		return nil //nolint:nilerr // No answer means no OSS verdict; the context.js check decides.
 	}
-	resp.Body.Close()
+	_ = resp.Body.Close()
 	// An HTML answer is a UI or a proxy, not the Conductor API: it says
 	// nothing about OSS, so leave the decision to the context.js check.
 	if strings.HasPrefix(strings.ToLower(resp.Header.Get("Content-Type")), "text/html") {
@@ -621,18 +649,21 @@ var cliApprovalPattern = regexp.MustCompile(`(?:^|[^\w$])["']?CLI_APPROVAL["']?\
 // on a page that can't answer. There is deliberately no override. When the
 // setting couldn't be read, the reason goes on a second line so the first
 // line stays the same.
-func checkCLIApproval(uiOrigin string) error {
-	unconfirmed := func(format string, a ...interface{}) error {
+func checkCLIApproval(ctx context.Context, uiOrigin string) error {
+	unconfirmed := func(format string, a ...any) error {
 		return &createAPIKeyError{Code: "no_approval_page", Detail: noApprovalPageDetail,
 			Hint: "Couldn't confirm CLI sign-in: " + oneLine(fmt.Sprintf(format, a...))}
 	}
 	contextURL := uiOrigin + "/context.js"
-	client := &http.Client{Timeout: createAPIKeyCheckTimeout}
-	resp, err := client.Get(contextURL)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, contextURL, nil)
 	if err != nil {
 		return unconfirmed("could not read %s: %s", contextURL, err.Error())
 	}
-	defer resp.Body.Close()
+	resp, err := (&http.Client{Timeout: createAPIKeyCheckTimeout}).Do(req)
+	if err != nil {
+		return unconfirmed("could not read %s: %s", contextURL, err.Error())
+	}
+	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
 		return unconfirmed("%s returned %s", contextURL, resp.Status)
 	}
@@ -656,30 +687,16 @@ func runCreateAPIKey(cmd *cobra.Command, _ []string) error {
 	if !validAppName(apiKeyAppName) {
 		return createAPIKeyFail("invalid_name", "invalid --name %q: use 1-64 letters, digits, spaces, _ . or -, starting with a letter or digit", apiKeyAppName)
 	}
-	// --server is the root's persistent flag; read it directly so a profile
-	// or CONDUCTOR_SERVER_URL never stands in for an explicit choice.
-	serverInput, _ := cmd.Flags().GetString("server")
-	if !cmd.Flags().Changed("server") {
-		serverInput = ""
-		if stdinIsTerminal() {
-			fmt.Printf("Conductor server [%s] (Enter for Developer Edition, or paste your server URL): ", loginDefaultServer)
-			line, _ := bufio.NewReader(os.Stdin).ReadString('\n')
-			serverInput = strings.TrimSpace(line)
-		}
-		if serverInput == "" {
-			serverInput = loginDefaultServer
-		}
-	}
-	target, err := resolveLoginTarget(serverInput)
+	target, err := resolveLoginTarget(serverInputFor(cmd))
 	if err != nil {
 		return createAPIKeyFail("invalid_server", "%s", err.Error())
 	}
 	// Before any prompt, listener or browser: OSS needs no key, and only a
 	// server whose UI offers CLI sign-in can approve one.
-	if err := checkNotOSS(target.APIURL); err != nil {
+	if err = checkNotOSS(cmd.Context(), target.APIURL); err != nil {
 		return err
 	}
-	if err := checkCLIApproval(target.UIOrigin); err != nil {
+	if err = checkCLIApproval(cmd.Context(), target.UIOrigin); err != nil {
 		return err
 	}
 
@@ -691,13 +708,8 @@ func runCreateAPIKey(cmd *cobra.Command, _ []string) error {
 	if err != nil {
 		return createAPIKeyFail("save_failed", "%s", err.Error())
 	}
-	if _, err := os.Stat(cliconfig.Resolve(dir, profileName)); err == nil && !yes {
-		if !stdinIsTerminal() {
-			return createAPIKeyFail("profile_exists", "profile %q already exists; pass --yes to replace it or --profile to pick another name", profileName)
-		}
-		if !confirm(fmt.Sprintf("Profile %q already exists. Replace it?", profileName)) {
-			return createAPIKeyFail("cancelled", "kept the existing profile %q", profileName)
-		}
+	if err = confirmProfileReplace(dir, profileName); err != nil {
+		return err
 	}
 
 	state, err := newLoginState()
@@ -715,52 +727,26 @@ func runCreateAPIKey(cmd *cobra.Command, _ []string) error {
 		Handler:           callback,
 		ReadHeaderTimeout: 10 * time.Second,
 	}
-	go srv.Serve(ln)
+	go func() { _ = srv.Serve(ln) }()
 	defer shutdownLoginServer(srv)
 
 	ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
 	q := neturl.Values{}
-	q.Set("port", fmt.Sprint(port))
+	q.Set("port", strconv.Itoa(port))
 	q.Set("state", state)
 	q.Set("app", apiKeyAppName)
 	approveURL := target.UIOrigin + loginApprovePath + "?" + q.Encode()
 
 	fmt.Printf("Creating an access key for application %q on %s (profile %q).\n", apiKeyAppName, target.UIOrigin, profileName)
 	fmt.Println(applicationLine(apiKeyAppName, cmd.Flags().Changed("name")))
-	if loginNoBrowser {
-		fmt.Printf("Open this link in a browser on this computer:\n  %s\n", approveURL)
-	} else {
-		if err := openBrowser(approveURL); err != nil {
-			fmt.Printf("Could not open a browser (%v).\n", err)
-			fmt.Printf("If your browser didn't open, visit:\n  %s\n", approveURL)
-		} else {
-			// Stable line: skills relay "click Approve" only after seeing it.
-			fmt.Printf("Opening %s — sign in and click Approve\n", approveURL)
-		}
-	}
+	showApprovalPage(approveURL)
 	fmt.Println("Waiting for you to approve in the browser…")
 
-	var res loginResult
-	select {
-	case res = <-callback.results:
-	case <-time.After(loginTimeout):
-		detail := fmt.Sprintf("no answer from the browser after %s", loginTimeout)
-		if n := callback.wrongStateCount(); n > 0 {
-			detail += fmt.Sprintf(" (%d callback(s) with the wrong state were ignored)", n)
-		}
-		return &createAPIKeyError{Code: "timeout", Detail: detail, Hint: fmt.Sprintf(
-			"Is the browser on another computer, or did the page say CLI sign-in isn't enabled?\n"+
-				"Create an access key in Access Control → Applications on %s, then run\n"+
-				"  conductor config save --profile %s\n"+
-				"and enter %s, Enterprise, and the key id and secret",
-			target.UIOrigin, profileName, target.APIURL)}
-	case <-ctx.Done():
-		return createAPIKeyFail("interrupted", "stopped before the browser answered")
-	}
-	if res.Err != "" {
-		return browserError(res)
+	res, err := waitForApproval(ctx, callback, target, profileName)
+	if err != nil {
+		return err
 	}
 
 	path, err := saveVerifiedProfile(dir, profileName, target.APIURL, res.KeyID, res.Secret)
@@ -783,13 +769,90 @@ func runCreateAPIKey(cmd *cobra.Command, _ []string) error {
 	return nil
 }
 
+// serverInputFor is the server the user picked: --server, else what they type
+// at the prompt, else Developer Edition. --server is the root's persistent
+// flag; it's read directly so a profile or CONDUCTOR_SERVER_URL never stands
+// in for an explicit choice.
+func serverInputFor(cmd *cobra.Command) string {
+	if cmd.Flags().Changed("server") {
+		serverInput, _ := cmd.Flags().GetString("server")
+		return serverInput
+	}
+	serverInput := ""
+	if stdinIsTerminal() {
+		fmt.Printf("Conductor server [%s] (Enter for Developer Edition, or paste your server URL): ", loginDefaultServer)
+		line, _ := bufio.NewReader(os.Stdin).ReadString('\n')
+		serverInput = strings.TrimSpace(line)
+	}
+	if serverInput == "" {
+		serverInput = loginDefaultServer
+	}
+	return serverInput
+}
+
+// confirmProfileReplace fails unless profileName is new, --yes was given, or
+// the user agrees to replace it.
+func confirmProfileReplace(dir, profileName string) error {
+	if _, err := os.Stat(cliconfig.Resolve(dir, profileName)); err != nil || yes {
+		return nil //nolint:nilerr // No profile file to replace.
+	}
+	if !stdinIsTerminal() {
+		return createAPIKeyFail("profile_exists", "profile %q already exists; pass --yes to replace it or --profile to pick another name", profileName)
+	}
+	if !confirm(fmt.Sprintf("Profile %q already exists. Replace it?", profileName)) {
+		return createAPIKeyFail("cancelled", "kept the existing profile %q", profileName)
+	}
+	return nil
+}
+
+// showApprovalPage opens approveURL in the browser, or prints it.
+func showApprovalPage(approveURL string) {
+	if loginNoBrowser {
+		fmt.Printf("Open this link in a browser on this computer:\n  %s\n", approveURL)
+		return
+	}
+	if err := openBrowser(approveURL); err != nil {
+		fmt.Printf("Could not open a browser (%v).\n", err)
+		fmt.Printf("If your browser didn't open, visit:\n  %s\n", approveURL)
+		return
+	}
+	// Stable line: skills relay "click Approve" only after seeing it.
+	fmt.Printf("Opening %s — sign in and click Approve\n", approveURL)
+}
+
+// waitForApproval waits for the browser's answer, the timeout or an interrupt.
+// A key comes back as a result; anything else as the create-api-key failure.
+func waitForApproval(ctx context.Context, callback *loginCallback, target loginTarget, profileName string) (loginResult, error) {
+	var res loginResult
+	select {
+	case res = <-callback.results:
+	case <-time.After(loginTimeout):
+		detail := fmt.Sprintf("no answer from the browser after %s", loginTimeout)
+		if n := callback.wrongStateCount(); n > 0 {
+			detail += fmt.Sprintf(" (%d callback(s) with the wrong state were ignored)", n)
+		}
+		return res, &createAPIKeyError{Code: "timeout", Detail: detail, Hint: fmt.Sprintf(
+			"Is the browser on another computer, or did the page say CLI sign-in isn't enabled?\n"+
+				"Create an access key in Access Control → Applications on %s, then run\n"+
+				"  conductor config save --profile %s\n"+
+				"and enter %s, Enterprise, and the key id and secret",
+			target.UIOrigin, profileName, target.APIURL)}
+	case <-ctx.Done():
+		return res, createAPIKeyFail("interrupted", "stopped before the browser answered")
+	}
+	if res.Err != "" {
+		return res, browserError(res)
+	}
+	return res, nil
+}
+
 // shutdownLoginServer gives an in-flight reply a moment to reach the browser,
 // then closes everything. It never waits longer than that.
 func shutdownLoginServer(srv *http.Server) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 	if err := srv.Shutdown(ctx); err != nil {
-		srv.Close()
+		_ = srv.Close()
 	}
 }
 

@@ -19,6 +19,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -82,7 +83,7 @@ func TestDefaultLoginProfile(t *testing.T) {
 }
 
 func postCallback(h http.Handler, origin string, form neturl.Values) *httptest.ResponseRecorder {
-	req := httptest.NewRequest(http.MethodPost, loginCallbackPath, strings.NewReader(form.Encode()))
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodPost, loginCallbackPath, strings.NewReader(form.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	if origin != "" {
 		req.Header.Set("Origin", origin)
@@ -92,9 +93,38 @@ func postCallback(h http.Handler, origin string, form neturl.Values) *httptest.R
 	return rec
 }
 
-func TestLoginCallback(t *testing.T) {
-	const ui = "https://acme.orkesconductor.com"
-	good := neturl.Values{"state": {"s3cr3t-state"}, "keyId": {"k1"}, "secret": {"v1"}, "appName": {"coding-agent"}}
+const testUIOrigin = "https://acme.orkesconductor.com"
+
+func goodCallbackForm() neturl.Values {
+	return neturl.Values{"state": {"s3cr3t-state"}, "keyId": {"k1"}, "secret": {"v1"}, "appName": {"coding-agent"}}
+}
+
+// A page that posts return=1 is sent back to /cli/approve?result=… on its
+// own origin, so conductor-ui shows the result.
+func withReturn(v neturl.Values) neturl.Values {
+	out := neturl.Values{"return": {"1"}}
+	maps.Copy(out, v)
+	return out
+}
+
+func redirectedTo(t *testing.T, rec *httptest.ResponseRecorder) neturl.Values {
+	t.Helper()
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("got %d %s", rec.Code, rec.Body)
+	}
+	loc, err := neturl.Parse(rec.Header().Get("Location"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := loc.Scheme + "://" + loc.Host + loc.Path; got != testUIOrigin+loginApprovePath {
+		t.Fatalf("redirected to %s", loc)
+	}
+	return loc.Query()
+}
+
+func TestLoginCallbackRejects(t *testing.T) {
+	const ui = testUIOrigin
+	good := goodCallbackForm()
 
 	t.Run("wrong state is rejected and counted", func(t *testing.T) {
 		h := loginCallbackHandler("s3cr3t-state", ui)
@@ -120,11 +150,16 @@ func TestLoginCallback(t *testing.T) {
 	t.Run("GET is rejected", func(t *testing.T) {
 		h := loginCallbackHandler("s3cr3t-state", ui)
 		rec := httptest.NewRecorder()
-		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, loginCallbackPath, nil))
+		h.ServeHTTP(rec, httptest.NewRequestWithContext(context.Background(), http.MethodGet, loginCallbackPath, nil))
 		if rec.Code != http.StatusMethodNotAllowed {
 			t.Fatalf("got %d", rec.Code)
 		}
 	})
+}
+
+func TestLoginCallbackDelivers(t *testing.T) {
+	const ui = testUIOrigin
+	good := goodCallbackForm()
 
 	// https -> http://127.0.0.1 is a downgrade: browsers send Origin: null.
 	for _, origin := range []string{"null", "", ui} {
@@ -168,6 +203,10 @@ func TestLoginCallback(t *testing.T) {
 		res := <-h.results
 		res.finish(loginOutcome{}) // a late finish must not block
 	})
+}
+
+func TestLoginCallbackBrowserErrors(t *testing.T) {
+	const ui = testUIOrigin
 
 	t.Run("denied is reported", func(t *testing.T) {
 		h := loginCallbackHandler("s3cr3t-state", ui)
@@ -204,30 +243,11 @@ func TestLoginCallback(t *testing.T) {
 			t.Fatalf("got %q", got)
 		}
 	})
+}
 
-	// A page that posts return=1 is sent back to /cli/approve?result=… on its
-	// own origin, so conductor-ui shows the result.
-	withReturn := func(v neturl.Values) neturl.Values {
-		out := neturl.Values{"return": {"1"}}
-		for k, vs := range v {
-			out[k] = vs
-		}
-		return out
-	}
-	redirectedTo := func(t *testing.T, rec *httptest.ResponseRecorder) neturl.Values {
-		t.Helper()
-		if rec.Code != http.StatusSeeOther {
-			t.Fatalf("got %d %s", rec.Code, rec.Body)
-		}
-		loc, err := neturl.Parse(rec.Header().Get("Location"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if got := loc.Scheme + "://" + loc.Host + loc.Path; got != ui+loginApprovePath {
-			t.Fatalf("redirected to %s", loc)
-		}
-		return loc.Query()
-	}
+func TestLoginCallbackReturnResults(t *testing.T) {
+	const ui = testUIOrigin
+	good := goodCallbackForm()
 
 	t.Run("return=1: connected redirects with the profile, never the key", func(t *testing.T) {
 		h := loginCallbackHandler("s3cr3t-state", ui)
@@ -264,6 +284,11 @@ func TestLoginCallback(t *testing.T) {
 		}
 		(<-h.results).finish(loginOutcome{})
 	})
+}
+
+func TestLoginCallbackReturnErrors(t *testing.T) {
+	const ui = testUIOrigin
+	good := goodCallbackForm()
 
 	t.Run("return=1: denied redirects as cancelled", func(t *testing.T) {
 		h := loginCallbackHandler("s3cr3t-state", ui)
@@ -311,16 +336,14 @@ func TestLoginCallback(t *testing.T) {
 func TestLoginCallbackConcurrentDoublePost(t *testing.T) {
 	const ui = "https://acme.orkesconductor.com"
 	good := neturl.Values{"state": {"s3cr3t-state"}, "keyId": {"k1"}, "secret": {"v1"}}
-	for i := 0; i < 50; i++ {
+	for range 50 {
 		h := loginCallbackHandler("s3cr3t-state", ui)
 		var wg sync.WaitGroup
 		codes := make(chan int, 2)
-		for j := 0; j < 2; j++ {
-			wg.Add(1)
-			go func() {
-				defer wg.Done()
+		for range 2 {
+			wg.Go(func() {
 				codes <- postCallback(h, "null", good).Code
-			}()
+			})
 		}
 		select {
 		case res := <-h.results:
@@ -353,14 +376,24 @@ func TestLoginCallbackConcurrentDoublePost(t *testing.T) {
 func TestShutdownLoginServerNeverHangs(t *testing.T) {
 	h := loginCallbackHandler("s3cr3t-state", "https://x")
 	h.replyWait = time.Hour
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	ln, err := (&net.ListenConfig{}).Listen(context.Background(), "tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv := &http.Server{Handler: h}
-	go srv.Serve(ln)
-	go http.PostForm("http://"+ln.Addr().String()+loginCallbackPath,
-		neturl.Values{"state": {"s3cr3t-state"}, "keyId": {"k"}, "secret": {"s"}})
+	srv := &http.Server{Handler: h, ReadHeaderTimeout: 10 * time.Second}
+	go func() { _ = srv.Serve(ln) }()
+	go func() {
+		form := neturl.Values{"state": {"s3cr3t-state"}, "keyId": {"k"}, "secret": {"s"}}
+		req, err := http.NewRequestWithContext(context.Background(), http.MethodPost,
+			"http://"+ln.Addr().String()+loginCallbackPath, strings.NewReader(form.Encode()))
+		if err != nil {
+			return
+		}
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		if resp, err := http.DefaultClient.Do(req); err == nil {
+			_ = resp.Body.Close()
+		}
+	}()
 	<-h.results // delivered; nobody ever calls finish
 	done := make(chan struct{})
 	go func() { shutdownLoginServer(srv); close(done) }()
@@ -421,7 +454,8 @@ func TestSaveVerifiedProfileRejectedKeyWithoutProfile(t *testing.T) {
 func TestSaveVerifiedProfileReplacesAtomically0600(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "config-acme.yaml")
-	if err := os.WriteFile(path, []byte("auth-secret: old\n"), 0644); err != nil {
+	//nolint:gosec // A looser existing file, to show the replacement is 0600.
+	if err := os.WriteFile(path, []byte("auth-secret: old\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	checked := false
@@ -458,17 +492,17 @@ func TestCheckLoginKeyAgainstServer(t *testing.T) {
 		switch {
 		case r.URL.Path == "/text/token":
 			w.Header().Set("Content-Type", "text/plain")
-			w.Write([]byte("hello"))
+			_, _ = w.Write([]byte("hello"))
 		case r.URL.Path == "/empty/token":
 			w.Header().Set("Content-Type", "application/json")
-			w.Write([]byte(`{}`))
+			_, _ = w.Write([]byte(`{}`))
 		case r.URL.Path != "/api/token" || !strings.Contains(string(body), `"keySecret":"good"`):
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(http.StatusUnauthorized)
-			w.Write([]byte(`{"message":"bad key"}`))
+			_, _ = w.Write([]byte(`{"message":"bad key"}`))
 		default:
 			w.Header().Set("Content-Type", "application/json")
-			w.Write([]byte(`{"token":"t"}`))
+			_, _ = w.Write([]byte(`{"token":"t"}`))
 		}
 	}))
 	defer srv.Close()
@@ -545,7 +579,7 @@ func orkesServer(t *testing.T, apiStatus, ctxStatus int, body string) *httptest.
 		case r.URL.Path == "/context.js":
 			w.Header().Set("Content-Type", "application/javascript")
 			w.WriteHeader(ctxStatus)
-			io.WriteString(w, body)
+			_, _ = io.WriteString(w, body)
 		default:
 			http.NotFound(w, r)
 		}
@@ -570,7 +604,7 @@ func TestCheckCLIApproval(t *testing.T) {
 	for _, c := range pass {
 		t.Run(c.name, func(t *testing.T) {
 			srv := contextJSServer(t, http.StatusOK, c.body)
-			if err := checkCLIApproval(srv.URL); err != nil {
+			if err := checkCLIApproval(context.Background(), srv.URL); err != nil {
 				t.Fatalf("got %v", err)
 			}
 		})
@@ -585,7 +619,7 @@ func TestCheckCLIApproval(t *testing.T) {
 	} {
 		t.Run("not true: "+body, func(t *testing.T) {
 			srv := contextJSServer(t, http.StatusOK, body)
-			err := checkCLIApproval(srv.URL)
+			err := checkCLIApproval(context.Background(), srv.URL)
 			if err == nil || err.Error() != noApprovalPageLine {
 				t.Fatalf("got %v", err)
 			}
@@ -607,29 +641,29 @@ func TestCheckCLIApproval(t *testing.T) {
 	t.Run("key missing", func(t *testing.T) {
 		// PLAYGROUND alone (Developer Edition before CLI_APPROVAL) is not enough.
 		srv := contextJSServer(t, http.StatusOK, `window.conductor = {"PLAYGROUND": "true", "NOT_CLI_APPROVAL": true, "CLI_APPROVAL_X": true};`)
-		unconfirmed(t, checkCLIApproval(srv.URL), "has no CLI_APPROVAL setting")
+		unconfirmed(t, checkCLIApproval(context.Background(), srv.URL), "has no CLI_APPROVAL setting")
 	})
 	t.Run("404", func(t *testing.T) {
 		srv := contextJSServer(t, http.StatusNotFound, `{"CLI_APPROVAL": true}`)
-		unconfirmed(t, checkCLIApproval(srv.URL), "returned 404")
+		unconfirmed(t, checkCLIApproval(context.Background(), srv.URL), "returned 404")
 	})
 	t.Run("server error", func(t *testing.T) {
 		srv := contextJSServer(t, http.StatusInternalServerError, "")
-		unconfirmed(t, checkCLIApproval(srv.URL), "returned 500")
+		unconfirmed(t, checkCLIApproval(context.Background(), srv.URL), "returned 500")
 	})
 	t.Run("network error", func(t *testing.T) {
 		srv := httptest.NewServer(http.NotFoundHandler())
 		addr := srv.URL
 		srv.Close()
-		unconfirmed(t, checkCLIApproval(addr), "could not read "+addr+"/context.js")
+		unconfirmed(t, checkCLIApproval(context.Background(), addr), "could not read "+addr+"/context.js")
 	})
 	t.Run("unreadable body", func(t *testing.T) {
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Content-Length", "1000")
-			io.WriteString(w, `{"CLI_`) // then the connection drops
+			_, _ = io.WriteString(w, `{"CLI_`) // then the connection drops
 		}))
 		defer srv.Close()
-		unconfirmed(t, checkCLIApproval(srv.URL), "could not read")
+		unconfirmed(t, checkCLIApproval(context.Background(), srv.URL), "could not read")
 	})
 	t.Run("times out", func(t *testing.T) {
 		withCheckTimeout(t, 50*time.Millisecond)
@@ -637,7 +671,7 @@ func TestCheckCLIApproval(t *testing.T) {
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { <-release }))
 		defer srv.Close()
 		defer close(release)
-		unconfirmed(t, checkCLIApproval(srv.URL), "could not read")
+		unconfirmed(t, checkCLIApproval(context.Background(), srv.URL), "could not read")
 	})
 }
 
@@ -652,7 +686,7 @@ func TestCheckNotOSS(t *testing.T) {
 	for _, status := range []int{http.StatusOK, http.StatusNoContent, http.StatusNotFound} {
 		t.Run("OSS "+http.StatusText(status), func(t *testing.T) {
 			srv := orkesServer(t, status, http.StatusOK, "")
-			err := checkNotOSS(srv.URL + "/api")
+			err := checkNotOSS(context.Background(), srv.URL+"/api")
 			if err == nil || !strings.HasPrefix(err.Error(),
 				"create-api-key failed (oss_server): this is open-source Conductor; it needs no access key\n") {
 				t.Fatalf("got %v", err)
@@ -663,7 +697,7 @@ func TestCheckNotOSS(t *testing.T) {
 	for _, status := range []int{http.StatusUnauthorized, http.StatusForbidden, http.StatusInternalServerError, http.StatusBadGateway} {
 		t.Run("not OSS "+http.StatusText(status), func(t *testing.T) {
 			srv := orkesServer(t, status, http.StatusOK, "")
-			if err := checkNotOSS(srv.URL + "/api"); err != nil {
+			if err := checkNotOSS(context.Background(), srv.URL+"/api"); err != nil {
 				t.Fatalf("got %v", err)
 			}
 		})
@@ -674,10 +708,10 @@ func TestCheckNotOSS(t *testing.T) {
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				w.Header().Set("Content-Type", "text/html; charset=utf-8")
 				w.WriteHeader(status)
-				fmt.Fprint(w, "<!doctype html><div id=root></div>")
+				_, _ = fmt.Fprint(w, "<!doctype html><div id=root></div>")
 			}))
 			defer srv.Close()
-			if err := checkNotOSS(srv.URL + "/api"); err != nil {
+			if err := checkNotOSS(context.Background(), srv.URL+"/api"); err != nil {
 				t.Fatalf("got %v", err)
 			}
 		})
@@ -686,7 +720,7 @@ func TestCheckNotOSS(t *testing.T) {
 		srv := httptest.NewServer(http.NotFoundHandler())
 		addr := srv.URL
 		srv.Close()
-		if err := checkNotOSS(addr + "/api"); err != nil {
+		if err := checkNotOSS(context.Background(), addr+"/api"); err != nil {
 			t.Fatalf("got %v", err)
 		}
 	})
@@ -696,7 +730,7 @@ func TestCheckNotOSS(t *testing.T) {
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { <-release }))
 		defer srv.Close()
 		defer close(release)
-		if err := checkNotOSS(srv.URL + "/api"); err != nil {
+		if err := checkNotOSS(context.Background(), srv.URL+"/api"); err != nil {
 			t.Fatalf("got %v", err)
 		}
 	})
@@ -705,7 +739,7 @@ func TestCheckNotOSS(t *testing.T) {
 // runCreateAPIKeyAgainst runs create-api-key against server with the listener and the
 // browser replaced by recorders. It returns the error, whether each started,
 // and the URL the browser was asked to open.
-func runCreateAPIKeyAgainst(t *testing.T, server string, name ...string) (err error, listened, opened bool, openedURL string) {
+func runCreateAPIKeyAgainst(t *testing.T, server string, name ...string) (listened, opened bool, openedURL string, err error) {
 	t.Helper()
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("USERPROFILE", os.Getenv("HOME"))
@@ -715,7 +749,7 @@ func runCreateAPIKeyAgainst(t *testing.T, server string, name ...string) (err er
 	})
 	loginListen = func(network, addr string) (net.Listener, error) {
 		listened = true
-		return net.Listen(network, addr)
+		return (&net.ListenConfig{}).Listen(context.Background(), network, addr)
 	}
 	openBrowser = func(u string) error { opened = true; openedURL = u; return nil }
 	loginTimeout = 10 * time.Millisecond
@@ -725,16 +759,16 @@ func runCreateAPIKeyAgainst(t *testing.T, server string, name ...string) (err er
 	c.Flags().String("server", "", "")
 	c.Flags().String("profile", "", "")
 	c.Flags().StringVar(&apiKeyAppName, "name", defaultAppName, "")
-	if err := c.Flags().Set("server", server); err != nil {
-		t.Fatal(err)
+	if setErr := c.Flags().Set("server", server); setErr != nil {
+		t.Fatal(setErr)
 	}
 	for _, n := range name {
-		if err := c.Flags().Set("name", n); err != nil {
-			t.Fatal(err)
+		if setErr := c.Flags().Set("name", n); setErr != nil {
+			t.Fatal(setErr)
 		}
 	}
 	err = runCreateAPIKey(c, nil)
-	return err, listened, opened, openedURL
+	return listened, opened, openedURL, err
 }
 
 func TestCreateAPIKeyStopsBeforeListenerAndBrowserWithoutCLIApproval(t *testing.T) {
@@ -745,7 +779,7 @@ func TestCreateAPIKeyStopsBeforeListenerAndBrowserWithoutCLIApproval(t *testing.
 	} {
 		t.Run(name, func(t *testing.T) {
 			srv := contextJSServer(t, http.StatusOK, body)
-			err, listened, opened, _ := runCreateAPIKeyAgainst(t, srv.URL+"/api")
+			listened, opened, _, err := runCreateAPIKeyAgainst(t, srv.URL+"/api")
 			if err == nil || !strings.HasPrefix(err.Error(), noApprovalPageLine) {
 				t.Fatalf("got %v", err)
 			}
@@ -759,7 +793,7 @@ func TestCreateAPIKeyStopsBeforeListenerAndBrowserWithoutCLIApproval(t *testing.
 func TestCreateAPIKeyStopsBeforeListenerAndBrowserOnOSS(t *testing.T) {
 	// Even with CLI_APPROVAL true, an API that answers without credentials is OSS.
 	srv := orkesServer(t, http.StatusNotFound, http.StatusOK, `window.conductor = {"CLI_APPROVAL": "true"};`)
-	err, listened, opened, _ := runCreateAPIKeyAgainst(t, srv.URL)
+	listened, opened, _, err := runCreateAPIKeyAgainst(t, srv.URL)
 	if err == nil || !strings.HasPrefix(err.Error(), "create-api-key failed (oss_server): ") {
 		t.Fatalf("got %v", err)
 	}
@@ -770,7 +804,7 @@ func TestCreateAPIKeyStopsBeforeListenerAndBrowserOnOSS(t *testing.T) {
 
 func TestCreateAPIKeyOpensTheApprovalPage(t *testing.T) {
 	srv := contextJSServer(t, http.StatusOK, `window.conductor = {"CLI_APPROVAL": "true"};`)
-	err, listened, opened, openedURL := runCreateAPIKeyAgainst(t, srv.URL)
+	listened, opened, openedURL, err := runCreateAPIKeyAgainst(t, srv.URL)
 	// It gets as far as waiting for the browser, which never answers here.
 	if err == nil || !strings.HasPrefix(err.Error(), "create-api-key failed (timeout): ") {
 		t.Fatalf("got %v", err)
@@ -781,13 +815,22 @@ func TestCreateAPIKeyOpensTheApprovalPage(t *testing.T) {
 	if !listened || !opened {
 		t.Fatalf("listened=%v opened=%v", listened, opened)
 	}
-	u, perr := neturl.Parse(openedURL)
-	if perr != nil {
-		t.Fatal(perr)
+	checkApprovalURL(t, openedURL, srv.URL)
+}
+
+// checkApprovalURL fails unless openedURL is origin's /cli/approve page with
+// exactly app=default_app, a port and a 43-character state.
+func checkApprovalURL(t *testing.T, openedURL, origin string) {
+	t.Helper()
+	u, err := neturl.Parse(openedURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if u.Scheme+"://"+u.Host != origin || u.Path != "/cli/approve" {
+		t.Fatalf("opened %q", openedURL)
 	}
 	q := u.Query()
-	if u.Scheme+"://"+u.Host != srv.URL || u.Path != "/cli/approve" ||
-		q.Get("app") != "default_app" || q.Get("port") == "" || len(q.Get("state")) != 43 ||
+	if q.Get("app") != "default_app" || q.Get("port") == "" || len(q.Get("state")) != 43 ||
 		q.Has("setup") || q.Has("launchpad") || len(q) != 3 {
 		t.Fatalf("opened %q", openedURL)
 	}
@@ -805,12 +848,12 @@ func captureStdout(t *testing.T, f func()) string {
 	out := make(chan string)
 	go func() {
 		var b bytes.Buffer
-		io.Copy(&b, r)
+		_, _ = io.Copy(&b, r)
 		out <- b.String()
 	}()
 	defer func() { os.Stdout = old }()
 	f()
-	w.Close()
+	_ = w.Close()
 	os.Stdout = old
 	return <-out
 }
@@ -829,7 +872,7 @@ func TestCreateAPIKeyNamesTheApplicationBeforeTheBrowser(t *testing.T) {
 			srv := contextJSServer(t, http.StatusOK, `window.conductor = {"CLI_APPROVAL": "true"};`)
 			var openedURL string
 			out := captureStdout(t, func() {
-				_, _, _, openedURL = runCreateAPIKeyAgainst(t, srv.URL, c.args...)
+				_, _, openedURL, _ = runCreateAPIKeyAgainst(t, srv.URL, c.args...)
 			})
 			at := strings.Index(out, c.want)
 			if at < 0 || strings.Count(out, "Application: ") != 1 {

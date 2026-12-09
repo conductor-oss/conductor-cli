@@ -82,9 +82,8 @@ type recordedCall struct {
 	body         map[string]any
 }
 
-// providerServer serves the given definitions and records every call. createStatus answers the
-// connection POST.
-func providerServer(t *testing.T, createStatus int, defs ...string) *[]recordedCall {
+// providerServer serves the given definitions, accepts every create, and records every call.
+func providerServer(t *testing.T, defs ...string) *[]recordedCall {
 	t.Helper()
 	var calls []recordedCall
 	integrationTestServer(t, func(w http.ResponseWriter, r *http.Request) {
@@ -94,23 +93,21 @@ func providerServer(t *testing.T, createStatus int, defs ...string) *[]recordedC
 		calls = append(calls, recordedCall{r.Method, r.URL.Path, body})
 		switch {
 		case r.URL.Path == "/integrations/def":
-			fmt.Fprint(w, "["+strings.Join(defs, ",")+"]")
+			_, _ = fmt.Fprint(w, "["+strings.Join(defs, ",")+"]")
 		case strings.HasPrefix(r.URL.Path, "/integrations/def/"):
 			for _, d := range defs {
 				if strings.Contains(d, `"type":"`+strings.TrimPrefix(r.URL.Path, "/integrations/def/")+`"`) {
-					fmt.Fprint(w, d)
+					_, _ = fmt.Fprint(w, d)
 					return
 				}
 			}
 			w.WriteHeader(http.StatusNotFound)
 		case strings.HasSuffix(r.URL.Path, "/integration/all"):
-			fmt.Fprint(w, `["claude-b","claude-a"]`)
-		case r.Method == "POST" && strings.Contains(r.URL.Path, "/integration/"):
-			w.WriteHeader(http.StatusOK)
-		case r.Method == "GET":
+			_, _ = fmt.Fprint(w, `["claude-b","claude-a"]`)
+		case r.Method == http.MethodGet:
 			w.WriteHeader(http.StatusNotFound)
-		case r.Method == "POST":
-			w.WriteHeader(createStatus)
+		case r.Method == http.MethodPost:
+			w.WriteHeader(http.StatusOK)
 		default:
 			w.WriteHeader(http.StatusTeapot)
 		}
@@ -118,9 +115,10 @@ func providerServer(t *testing.T, createStatus int, defs ...string) *[]recordedC
 	return &calls
 }
 
-func findCall(calls []recordedCall, method, path string) *recordedCall {
+// findPost returns the recorded POST to path, or nil.
+func findPost(calls []recordedCall, path string) *recordedCall {
 	for i := range calls {
-		if calls[i].method == method && calls[i].path == path {
+		if calls[i].method == http.MethodPost && calls[i].path == path {
 			return &calls[i]
 		}
 	}
@@ -197,7 +195,7 @@ func TestParseModelChoice(t *testing.T) {
 }
 
 func TestInteractiveCreateModeSelection(t *testing.T) {
-	providerServer(t, http.StatusOK)
+	providerServer(t)
 	for _, tc := range []struct {
 		args    []string
 		wantErr string
@@ -217,7 +215,7 @@ func TestInteractiveCreateModeSelection(t *testing.T) {
 }
 
 func TestInteractiveCreateAnthropicAddsChosenModel(t *testing.T) {
-	calls := providerServer(t, http.StatusOK, anthropicDef)
+	calls := providerServer(t, anthropicDef)
 	// Enter keeps the name, Enter keeps the endpoint, 2 picks claude-b from [claude-a, claude-b].
 	p, prompts := fakePrompter("\n\n2\n", "sk-ant-secret")
 	useFakePrompter(t, p)
@@ -226,8 +224,8 @@ func TestInteractiveCreateAnthropicAddsChosenModel(t *testing.T) {
 	if err != nil {
 		t.Fatalf("%v\n%s", err, prompts)
 	}
-	create := findCall(*calls, "POST", "/integrations/provider/anthropic")
-	if create == nil || findCall(*calls, "POST", "/integrations/provider/anthropic/integration/claude-b") == nil {
+	create := findPost(*calls, "/integrations/provider/anthropic")
+	if create == nil || findPost(*calls, "/integrations/provider/anthropic/integration/claude-b") == nil {
 		t.Fatalf("missing calls: %+v", *calls)
 	}
 	cfg, _ := create.body["configuration"].(map[string]any)
@@ -248,7 +246,7 @@ func TestInteractiveCreateAnthropicAddsChosenModel(t *testing.T) {
 }
 
 func TestInteractiveCreatePicksTypeAndSkipsModelsForOtherCategories(t *testing.T) {
-	calls := providerServer(t, http.StatusOK, anthropicDef, stripeDef)
+	calls := providerServer(t, anthropicDef, stripeDef)
 	// Types are listed by category: 1. anthropic (AI_MODEL), 2. stripe (MCP).
 	p, prompts := fakePrompter("2\npayments\n", "sk_test")
 	useFakePrompter(t, p)
@@ -256,7 +254,7 @@ func TestInteractiveCreatePicksTypeAndSkipsModelsForOtherCategories(t *testing.T
 	if _, err := runIntegration("", "create", "-i"); err != nil {
 		t.Fatalf("%v\n%s", err, prompts)
 	}
-	if findCall(*calls, "POST", "/integrations/provider/payments") == nil {
+	if findPost(*calls, "/integrations/provider/payments") == nil {
 		t.Fatalf("missing create: %+v", *calls)
 	}
 	for _, c := range *calls {
@@ -269,7 +267,7 @@ func TestInteractiveCreatePicksTypeAndSkipsModelsForOtherCategories(t *testing.T
 func TestInteractiveCreateChecksNameBeforeAskingForSecrets(t *testing.T) {
 	integrationTestServer(t, func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/integrations/def/anthropic" {
-			fmt.Fprint(w, anthropicDef)
+			_, _ = fmt.Fprint(w, anthropicDef)
 		}
 		// Any other GET answers 200: the connection already exists.
 	})
@@ -284,7 +282,7 @@ func TestInteractiveCreateChecksNameBeforeAskingForSecrets(t *testing.T) {
 }
 
 func TestInteractiveCreateRefusesUnofferedModel(t *testing.T) {
-	calls := providerServer(t, http.StatusOK, anthropicDef)
+	calls := providerServer(t, anthropicDef)
 	p, _ := fakePrompter("\n\n", "sk")
 	useFakePrompter(t, p)
 	_, err := runIntegration("", "create", "-i", "--type", "anthropic", "--model", "claude-z")
@@ -299,7 +297,7 @@ func TestInteractiveCreateRefusesUnofferedModel(t *testing.T) {
 }
 
 func TestModelCommands(t *testing.T) {
-	calls := providerServer(t, http.StatusOK)
+	calls := providerServer(t)
 	out, err := runIntegration("", "models", "anthropic", "--available")
 	if err != nil || !strings.Contains(out, `"claude-a"`) {
 		t.Fatalf("models --available: %q %v", out, err)
@@ -310,7 +308,7 @@ func TestModelCommands(t *testing.T) {
 	if _, err := runIntegration("", "add-model", "anthropic", "--model", "claude-a"); err != nil {
 		t.Fatal(err)
 	}
-	if findCall(*calls, "POST", "/integrations/provider/anthropic/integration/claude-a") == nil {
+	if findPost(*calls, "/integrations/provider/anthropic/integration/claude-a") == nil {
 		t.Fatalf("model not added: %+v", *calls)
 	}
 }
