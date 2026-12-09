@@ -19,25 +19,12 @@ including any deployment path before /api. The CLI appends /api when it is absen
 Set the server type to `Enterprise`.
 Press Enter to retain an existing setting.
 
-A local development server normally needs no credentials:
+The save command offers an application key and secret or an authentication
+token. A directly supplied auth token takes precedence over key credentials.
 
-```
-conductor --server http://localhost:8080/api workflow list
-```
-
-The save command offers an application key and secret or an
-authentication token. Key credentials are exchanged for a JWT and the CLI caches
-that token. A directly supplied auth token takes precedence over key credentials.
-
-For an Orkes server with CLI approval enabled, auth create-api-key obtains an
-application key through the browser and saves a profile without copying secrets:
-
-```
-conductor auth create-api-key --server https://acme.orkesconductor.com --profile production
-conductor --profile production workflow list
-```
-
-See conductor-auth(1) for browser requirements and manual setup alternatives.
+For browser-approved setup, unattended jobs, and credential replacement, see
+**conductor-authentication(7)**. The auth create-api-key command obtains an
+application key and saves a profile without copying secrets manually.
 
 # NAMED PROFILES
 
@@ -110,4 +97,4 @@ revoke credentials on the server.
 
 # SEE ALSO
 
-conductor(1), conductor-auth(1), conductor-config-save(1), conductor-config-show(1), conductor-config-delete(1)
+conductor(1), conductor-authentication(7), conductor-config-save(1), conductor-config-show(1), conductor-config-delete(1)

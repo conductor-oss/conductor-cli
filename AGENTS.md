@@ -133,6 +133,8 @@ instructions; manual sources are under [cmd/manual/](cmd/manual/).
 
 Before changing configuration behavior, read the full
 [configuration guide](cmd/manual/man7/conductor-configuration.md).
+For browser approval and credential setup, replacement, or removal, read the
+[authentication guide](cmd/manual/man7/conductor-authentication.md).
 
 ## Project terminology
 

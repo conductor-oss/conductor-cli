@@ -70,9 +70,9 @@ var createAPIKeyCmd = &cobra.Command{
 	Use:   "create-api-key",
 	Short: "Create an application access key from the browser and save it as a profile",
 	Long: `Sign in to an Orkes Conductor server from your browser, create an application
-access key, and save it as a CLI profile. No key or secret is typed, pasted,
-or printed. The server must support CLI approval. See conductor-auth(1) for
-server selection, profiles, and manual setup when browser approval is unavailable.`,
+access key, and save it as a CLI profile. The secret is never printed.
+The server must support CLI approval. See conductor-authentication(7) for
+setup, unattended use, credential replacement, and troubleshooting.`,
 	Example: `  conductor auth create-api-key --name default_app
   conductor auth create-api-key --server https://acme.orkesconductor.com --name billing-agent --profile prod
   conductor --profile prod workflow list`,

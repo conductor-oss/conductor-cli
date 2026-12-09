@@ -172,6 +172,7 @@
     "man/man1/conductor-workflow-update.1",
     "man/man1/conductor-workflow.1",
     "man/man1/conductor.1",
+    "man/man7/conductor-authentication.7",
     "man/man7/conductor-configuration.7",
     "man/man7/conductor-schedules.7",
     "man/man7/conductor-server.7",

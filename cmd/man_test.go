@@ -166,8 +166,8 @@ func TestManExport(t *testing.T) {
 func checkManualContent(t *testing.T, pages map[string]string) {
 	t.Helper()
 	for name, terms := range map[string][]string{
-		"man1/conductor-auth.1":                  {"BROWSER APPROVAL", "CLI_APPROVAL", "config save", "default_app"},
-		"man1/conductor-auth-create-api-key.1":   {"conductor-auth(1)", "no-browser", "timeout"},
+		"man1/conductor-auth.1":                  {"COMMAND DEFAULTS", "conductor-authentication(7)", "default_app"},
+		"man1/conductor-auth-create-api-key.1":   {"conductor-authentication(7)", "no-browser", "timeout"},
 		"man1/conductor-integration.1":           {"INTERACTIVE CREATION", "$.env.VAR", "hidden prompt", "AI MODELS"},
 		"man1/conductor-integration-create.1":    {"conductor-integration(1)", "interactive", "advanced"},
 		"man1/conductor-integration-models.1":    {"available"},
@@ -178,6 +178,7 @@ func checkManualContent(t *testing.T, pages map[string]string) {
 		"man1/conductor-worker-stdio.1":          {"conductor-worker(1)", "task JSON from stdin"},
 		"man1/conductor-worker.1":                {"TASK_TYPE", "EXECUTION_ID", "IN_PROGRESS", "nonzero", "worker-code", "100-second"},
 		"man7/conductor-workers.7":               {"python3", "RUN THE WORKFLOW", "conductor-worker(1)"},
+		"man7/conductor-authentication.7":        {"CONNECT THROUGH YOUR BROWSER", "CLI_APPROVAL", "config save", "REPLACE OR REMOVE ACCESS", "conductor-auth-create-api-key(1)"},
 		"man7/conductor-configuration.7":         {"CONDUCTOR_PROFILE", "config.yaml", "production", "masks"},
 		"man7/conductor-server.7":                {"VERSION", "foreground", "Java 25"},
 		"man7/conductor-schedules.7":             {"daily_task", "paused", "replacement", "zoneId", "UTC"},

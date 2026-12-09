@@ -145,6 +145,7 @@ Read a command's manual without installing it:
 
 ```sh
 conductor man --view workflow
+conductor man --view 7 authentication
 ```
 
 ### Manual Installation
@@ -681,14 +682,14 @@ The CLI connects to your Conductor server and can optionally persist configurati
 
 The CLI supports two types of Conductor servers:
 
-- **Enterprise (Conductor Conductor)** (default): Requires server URL and authentication credentials
-- **OSS Conductor**: Open-source Conductor - requires only server URL, no authentication
+- **Enterprise**: Orkes Conductor
+- **OSS** (default): Open-source Conductor
 
-Use the `--server-type` flag to specify your server type (defaults to `Enterprise`):
+Use the `--server-type` flag to specify your server type (defaults to `OSS`):
 
 ```bash
-# Enterprise/Conductor Conductor (default)
-conductor --server https://developer.conductorcloud.com --auth-token your-token workflow list
+# Orkes Conductor
+conductor --server https://developer.orkescloud.com --server-type Enterprise --auth-token your-token workflow list
 
 # OSS Conductor
 conductor --server http://localhost:8080/api --server-type OSS workflow list
@@ -948,31 +949,32 @@ Any non-null value in the NO_COLOR variable will disable colored output.
 Configuration files use YAML format and are stored in `~/.conductor-cli/`:
 
 ```yaml
-# Example config.yaml for Enterprise with auth token (default)
+# Example config.yaml for Orkes Conductor with auth token
 server: https://developer.conductorcloud.com/api
+server-type: Enterprise
 auth-token: your-auth-token
 verbose: false
 ```
 
 ```yaml
-# Example config.yaml for Enterprise with API key + secret
+# Example config.yaml for Orkes Conductor with API key + secret
 server: https://developer.conductorcloud.com/api
+server-type: Enterprise
 auth-key: your-api-key
 auth-secret: your-api-secret
 verbose: false
 ```
 
 ```yaml
-# Example config.yaml for OSS Conductor (no authentication)
+# Example config.yaml for OSS Conductor
 server: http://localhost:8080/api
 server-type: OSS
 verbose: false
 ```
 
 **Notes:**
-- `server-type` defaults to `Enterprise` if not specified
-- Enterprise requires one authentication method (`auth-token` OR `auth-key`+`auth-secret`)
-- OSS Conductor doesn't require `auth-token`, `auth-key`, or `auth-secret`
+- `server-type` defaults to `OSS` if not specified
+- For authentication setup and credential management, see `conductor man --view 7 authentication`.
 
 You can also specify a custom config file location:
 
