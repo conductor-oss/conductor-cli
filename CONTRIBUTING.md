@@ -84,15 +84,15 @@ installation is needed.
 | npm packaging | Node.js and npm; Go and Task also run during prepack |
 | Manual viewing and rendering tests | `man` and `groff` |
 | Completion syntax checks | Bash and Zsh; each check runs when its shell is available |
-| Server-backed E2E tests | Bats >= 1.8, jq, curl, GNU coreutils, and Java 21+ for the pinned local server |
+| Server-backed E2E tests | Bats >= 1.8, jq, curl, GNU coreutils, and Java 25+ for the local server |
 | Python deploy E2E tests | Python 3 with venv support; the fixture installs its pinned dependencies |
 
 Install the tools for these optional checks on macOS:
 
 ```sh
-brew install node groff bash zsh bats-core jq coreutils openjdk@21 python
+brew install node groff bash zsh bats-core jq coreutils openjdk@25 python
 export PATH="$(brew --prefix coreutils)/libexec/gnubin:$PATH"
-export PATH="$(brew --prefix openjdk@21)/bin:$PATH"
+export PATH="$(brew --prefix openjdk@25)/bin:$PATH"
 ```
 
 macOS includes `man`. The coreutils PATH entry makes GNU `timeout` available
@@ -102,8 +102,12 @@ keg-only JDK to the CLI.
 On Debian 13 or Ubuntu 24.04:
 
 ```sh
-sudo apt install nodejs npm man-db groff zsh bats jq coreutils openjdk-21-jdk python3 python3-venv
+sudo apt install nodejs npm man-db groff zsh bats jq coreutils python3 python3-venv
 ```
+
+For local server tests on Linux, also install Java 25 or newer using the
+[Adoptium installation instructions](https://adoptium.net/installation/linux).
+Ensure `java` is available in PATH.
 
 Check the tools relevant to your change:
 
@@ -454,6 +458,17 @@ Note `--path` discovery skips `__init__.py`, so the agents live in `agents.py`.
 Every public command gets a section 1 page. Only the root and its immediate
 subcommands have handwritten sources in `cmd/manual/man1/`; Cobra generates deeper
 command pages directly from their Go definitions.
+
+Fang registers a hidden `man` command by default to generate a section 1 page
+from command metadata. This CLI uses `manCommand()` in `cmd/man.go` to combine
+Cobra's generated command reference with the longer descriptions and examples
+in `cmd/manual/man1/`. Generated section 1 pages go in `man/man1/`.
+
+Keep `fang.WithoutManpage()` in the `fang.Execute` call in `cmd/root.go`.
+It disables Fang's built-in command while keeping the CLI's manual generation,
+installation, and `--view` support. Without it, two commands named `man` are
+registered, and dispatch depends on command ordering. `TestManCommandRegistration`
+checks that only one `man` command exists after the production `Execute` path.
 
 | Command or guide | Edit | Read installed page |
 | --- | --- | --- |

@@ -42,7 +42,7 @@ const (
 	logFileName = "conductor.log"
 
 	// Minimum required Java version
-	minJavaVersion = 21
+	minJavaVersion = 25
 
 	// Default server port
 	defaultPort = 8080
@@ -315,7 +315,7 @@ func checkJavaVersion() (int, error) {
 	cmd := exec.CommandContext(ctx, "java", "-version")
 	output, err := cmd.CombinedOutput()
 	if err != nil {
-		return 0, errors.New("java is not installed or not in PATH.\n\nPlease install Java 21 or higher:\n  - macOS: brew install openjdk@21\n  - Ubuntu/Debian: sudo apt install openjdk-21-jdk\n  - Windows: Download from https://adoptium.net/\n\nAfter installation, ensure 'java' is in your PATH")
+		return 0, errors.New("java is not installed or not in PATH.\n\nPlease install Java 25 or higher:\n  - macOS: brew install openjdk@25\n  - Ubuntu/Debian: Install Temurin 25 from https://adoptium.net/\n  - Windows: Download from https://adoptium.net/\n\nAfter installation, ensure 'java' is in your PATH")
 	}
 
 	// Parse Java version from output
@@ -559,7 +559,7 @@ func startServer(cmd *cobra.Command, args []string) error {
 	}
 
 	if javaVersion < minJavaVersion {
-		return fmt.Errorf("java %d is installed, but Java %d or higher is required.\n\nPlease upgrade your Java installation:\n  - macOS: brew install openjdk@21\n  - Ubuntu/Debian: sudo apt install openjdk-21-jdk\n  - Windows: Download from https://adoptium.net/\n\nIf you already have Java 21+ installed but it is not in PATH (common on macOS after Homebrew install):\n  export JAVA_HOME=$(brew --prefix openjdk@21)\n  export PATH=\"$JAVA_HOME/bin:$PATH\"", javaVersion, minJavaVersion)
+		return fmt.Errorf("java %d is installed, but Java %d or higher is required.\n\nPlease upgrade your Java installation:\n  - macOS: brew install openjdk@25\n  - Ubuntu/Debian: Install Temurin 25 from https://adoptium.net/\n  - Windows: Download from https://adoptium.net/\n\nIf you already have Java 25+ installed but it is not in PATH (common on macOS after Homebrew install):\n  export JAVA_HOME=$(brew --prefix openjdk@25)\n  export PATH=\"$JAVA_HOME/bin:$PATH\"", javaVersion, minJavaVersion)
 	}
 
 	fmt.Printf("Java %d detected\n", javaVersion)
@@ -917,7 +917,7 @@ func startLocalServer(port int) error {
 	}
 
 	if javaVersion < minJavaVersion {
-		return fmt.Errorf("java %d is installed, but Java %d or higher is required.\n\nPlease upgrade your Java installation:\n  - macOS: brew install openjdk@21\n  - Ubuntu/Debian: sudo apt install openjdk-21-jdk\n  - Windows: Download from https://adoptium.net/\n\nIf you already have Java 21+ installed but it is not in PATH (common on macOS after Homebrew install):\n  export JAVA_HOME=$(brew --prefix openjdk@21)\n  export PATH=\"$JAVA_HOME/bin:$PATH\"", javaVersion, minJavaVersion)
+		return fmt.Errorf("java %d is installed, but Java %d or higher is required.\n\nPlease upgrade your Java installation:\n  - macOS: brew install openjdk@25\n  - Ubuntu/Debian: Install Temurin 25 from https://adoptium.net/\n  - Windows: Download from https://adoptium.net/\n\nIf you already have Java 25+ installed but it is not in PATH (common on macOS after Homebrew install):\n  export JAVA_HOME=$(brew --prefix openjdk@25)\n  export PATH=\"$JAVA_HOME/bin:$PATH\"", javaVersion, minJavaVersion)
 	}
 
 	fmt.Printf("Java %d detected\n", javaVersion)

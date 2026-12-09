@@ -33,6 +33,17 @@ func TestCLIProcess(t *testing.T) {
 		Version = "v0.0.1"
 	}
 	Execute(context.Background())
+	if os.Getenv("CONDUCTOR_TEST_CHECK_MAN_COMMAND") == "1" {
+		count := 0
+		for _, command := range rootCmd.Commands() {
+			if command.Name() == "man" {
+				count++
+			}
+		}
+		if count != 1 {
+			t.Fatalf("expected one man command after Execute, got %d", count)
+		}
+	}
 	os.Exit(0)
 }
 

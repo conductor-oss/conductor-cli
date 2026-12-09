@@ -120,9 +120,14 @@ For future sessions, add that line to your PowerShell profile ($PROFILE).`,
 func configureCompletion(root *cobra.Command) {
 	root.InitDefaultCompletionCmd()
 	for _, cmd := range []*cobra.Command{createWorkflowMetadataCmd, updateWorkflowMetadataCmd, createTaskMetadataCmd, updateTaskMetadataCmd,
-		createSchedulerCmd, updateSchedulerCmd, agentCompileCmd, workerJsCmd} {
-		cmd.ValidArgsFunction = completeFirstPath
+		createSchedulerCmd, updateSchedulerCmd, agentCompileCmd, workerJsCmd, serviceCreateCmd, authConfigCreateCmd} {
+		cmd.ValidArgsFunction = completePathAt(0)
 	}
+	for _, cmd := range []*cobra.Command{serviceUpdateCmd, authConfigUpdateCmd, routeCreateCmd} {
+		cmd.ValidArgsFunction = completePathAt(1)
+	}
+	routeUpdateCmd.ValidArgsFunction = completePathAt(2)
+	workerStdioCmd.ValidArgsFunction = cobra.FixedCompletions(nil, cobra.ShellCompDirectiveDefault)
 	_ = root.RegisterFlagCompletionFunc("server-type", cobra.FixedCompletions([]string{"OSS", "Enterprise"}, cobra.ShellCompDirectiveNoFileComp))
 	_ = agentInitCmd.RegisterFlagCompletionFunc("format", cobra.FixedCompletions([]string{"yaml", "json"}, cobra.ShellCompDirectiveNoFileComp))
 	for _, cmd := range []*cobra.Command{searchExecutionCmd, searchSchedulerCmd, agentExecutionCmd} {
@@ -158,11 +163,13 @@ func configureCommandCompletion(cmd *cobra.Command) {
 	}
 }
 
-func completeFirstPath(_ *cobra.Command, args []string, _ string) ([]string, cobra.ShellCompDirective) {
-	if len(args) == 0 {
-		return nil, cobra.ShellCompDirectiveDefault
+func completePathAt(position int) func(*cobra.Command, []string, string) ([]string, cobra.ShellCompDirective) {
+	return func(_ *cobra.Command, args []string, _ string) ([]string, cobra.ShellCompDirective) {
+		if len(args) == position {
+			return nil, cobra.ShellCompDirectiveDefault
+		}
+		return nil, cobra.ShellCompDirectiveNoFileComp
 	}
-	return nil, cobra.ShellCompDirectiveNoFileComp
 }
 
 func init() {

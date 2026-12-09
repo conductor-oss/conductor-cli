@@ -13,6 +13,15 @@ import (
 	"github.com/spf13/cobra"
 )
 
+func TestManCommandRegistration(t *testing.T) {
+	t.Parallel()
+	command := offlineCLI(t, "--help")
+	command.Env = append(command.Env, "CONDUCTOR_TEST_CHECK_MAN_COMMAND=1")
+	if out, err := command.CombinedOutput(); err != nil {
+		t.Fatalf("command registration: %v: %s", err, out)
+	}
+}
+
 func TestManNpmManifest(t *testing.T) {
 	t.Parallel()
 	data, err := os.ReadFile("../package.json")

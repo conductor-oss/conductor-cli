@@ -15,16 +15,62 @@ package cmd
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
 )
+
+func TestServerJavaRequirement(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Java fixture uses a POSIX shell")
+	}
+	t.Parallel()
+	for _, version := range []int{0, 21, 24, 25, 26} {
+		t.Run(strconv.Itoa(version), func(t *testing.T) {
+			t.Parallel()
+			bin := t.TempDir()
+			if version != 0 {
+				script := fmt.Sprintf("#!/bin/sh\necho 'openjdk version \"%d.0.1\"' >&2\n", version)
+				if err := os.WriteFile(filepath.Join(bin, "java"), []byte(script), 0o700); err != nil { //nolint:gosec // Java fixture must be executable by the test user.
+					t.Fatal(err)
+				}
+			}
+			// Orkes has no download URL, so supported Java versions stop before I/O.
+			command := offlineCLI(t, "server", "start", "--orkes")
+			command.Env = append(command.Env, "PATH="+bin)
+			// Keep the unrelated CLI update check within its cached interval.
+			configDir := filepath.Join(command.Dir, ".conductor-cli")
+			if err := os.MkdirAll(configDir, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			state := fmt.Sprintf(`{"last_check":%q}`, time.Now().UTC().Format(time.RFC3339Nano))
+			if err := os.WriteFile(filepath.Join(configDir, "update-check.json"), []byte(state), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			out, err := command.CombinedOutput()
+			if err == nil || command.ProcessState.ExitCode() != 1 {
+				t.Fatalf("expected exit 1: %v: %s", err, out)
+			}
+			want := []string{"Java 25 or higher", "openjdk@25", "Temurin 25"}
+			if version >= 25 {
+				want = []string{fmt.Sprintf("Java %d detected", version), "server download is not yet available"}
+			}
+			for _, term := range want {
+				if !strings.Contains(string(out), term) {
+					t.Errorf("missing %q: %s", term, out)
+				}
+			}
+		})
+	}
+}
 
 func TestGetJarDownloadURL(t *testing.T) {
 	tests := []struct {
