@@ -47,3 +47,11 @@ go test ./cmd -run 'TestMan|TestCommandLongWordLimit'
 
 Generated roff pages are build output; edit these sources instead. Installation
 preserves the same `man1/` and `man7/` layout, with `.1` and `.7` extensions.
+
+`task man:generate` regenerates `man/` from the current source using Go.
+`npm pack` and `npm publish` run the prepack script, which removes old generated
+pages, calls this task, and refreshes the `man` list in `package.json`. Packaging
+requires Task and Go. The generated directory is ignored by Git and included in
+the npm tarball; installation from that tarball requires neither Task nor Go.
+The npm installer downloads
+the release matching the package version so the binary and manuals stay together.

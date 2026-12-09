@@ -21,6 +21,9 @@ conductor
 /test-results.json
 /test-results.xml
 
+# Generated manuals for npm packaging
+/man/
+
 # Dependency directories (remove the comment below to include it)
 # vendor/
 

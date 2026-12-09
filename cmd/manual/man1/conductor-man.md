@@ -22,9 +22,34 @@ when the reader exits. Redirect stdout to save the reader's output.
 
 # INSTALL PAGES
 
-Without --view, install manuals under $XDG_DATA_HOME/man, or ~/.local/share/man
-when unset. Use --output to choose another directory. Installation creates man1
-and man7 and replaces matching pages. Repeat after upgrading.
+Without --view, install manuals under share/man in the installation prefix on
+Linux and macOS. For example, /usr/local/bin/conductor installs manuals under
+/usr/local/share/man. The conductor entry on PATH must refer to the running
+binary or its npm launcher. A symlink on PATH determines the prefix, rather than
+the binary's physical location. If the prefix cannot be determined, specify
+--output DIRECTORY.
 
---view and --output cannot be combined. If your man reader cannot find installed
-pages, add the installation directory to MANPATH.
+Use --output to choose a directory regardless of how Conductor was installed.
+Installation creates man1 and man7 and replaces matching pages. It does not save
+the chosen directory as a new default. If the destination cannot be written, the
+command reports an error and suggests --output; it does not select another
+directory. Repeat manual installation after upgrading.
+
+The npm package includes generated manuals. npm versions that register manuals
+install links automatically. When all manual links already point to this package,
+conductor man reports that npm manages the manuals. Otherwise, it installs copies
+under the prefix's share/man directory. This supports npm 12, which does not
+register manuals automatically. --output always writes a separate export, even
+when npm manages the installed manuals.
+
+--view and --output cannot be combined. After a default installation, the command
+uses manpath, when available, to check whether the directory is searchable. If
+your man reader cannot find installed pages, add the installation directory to
+MANPATH. For example, in a POSIX shell:
+
+```
+export MANPATH="/custom/prefix/share/man:${MANPATH:-}"
+```
+
+When MANPATH is unset, the trailing empty entry preserves the system's default
+search path.

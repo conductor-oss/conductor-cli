@@ -38,10 +38,11 @@ func manCommand() *cobra.Command {
 	var view bool
 	cmd := &cobra.Command{
 		Use: "man [section] [page]", Short: "Install or view man pages", GroupID: "config",
-		Long: `Install manuals under $XDG_DATA_HOME/man, or ~/.local/share/man when unset.
+		Long: `Install manuals under share/man in the installation prefix found through PATH.
 Use --view [section] page to read without installing. Names may omit conductor-.
-Section 1 is searched before section 7. Use --output to change the installation
-directory. Repeat installation after upgrading.`,
+Section 1 is searched before section 7. Use --output to choose a directory.
+Existing npm-managed manuals need no installation. Repeat manual installation
+after upgrading.`,
 		Example: `  conductor man
   conductor man --view workflow
   conductor man --view 7 server
@@ -62,39 +63,38 @@ directory. Repeat installation after upgrading.`,
 			}
 			directory := output
 			if !cmd.Flags().Changed("output") {
-				var err error
-				directory, err = defaultManDirectory()
+				installation, err := defaultManInstallation()
 				if err != nil {
+					return err
+				}
+				directory = installation.directory
+				if npmManPagesInstalled(cmd.Root(), installation) {
+					_, err := fmt.Fprintln(cmd.OutOrStdout(), "Manual pages are managed by npm.")
+					if err == nil {
+						warnManDirectory(cmd, directory)
+					}
 					return err
 				}
 			} else if strings.TrimSpace(output) == "" {
 				return errors.New("--output must not be empty")
 			}
 			if err := exportManPages(cmd.Root(), directory); err != nil {
-				return fmt.Errorf("export man pages: %w", err)
+				return fmt.Errorf("install man pages in %s: %w; use --output DIRECTORY to choose another location", directory, err)
 			}
 			if !cmd.Flags().Changed("output") {
 				_, err := fmt.Fprintf(cmd.OutOrStdout(), "Installed man pages in %s\n", directory)
+				if err == nil {
+					warnManDirectory(cmd, directory)
+				}
 				return err
 			}
 			return nil
 		},
 	}
-	cmd.Flags().StringVar(&output, "output", "", "Override the user manual directory (contains man1 and man7)")
+	cmd.Flags().StringVar(&output, "output", "", "Install into this directory (contains man1 and man7)")
 	cmd.Flags().BoolVar(&view, "view", false, "Read a manual with the system man reader without installing")
 	cmd.MarkFlagsMutuallyExclusive("view", "output")
 	return cmd
-}
-
-func defaultManDirectory() (string, error) {
-	if dataHome := os.Getenv("XDG_DATA_HOME"); filepath.IsAbs(dataHome) {
-		return filepath.Join(dataHome, "man"), nil
-	}
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return "", fmt.Errorf("find user manual directory (use --output to choose one): %w", err)
-	}
-	return filepath.Join(home, ".local", "share", "man"), nil
 }
 
 func exportManPages(root *cobra.Command, directory string) error {
@@ -178,7 +178,7 @@ func writeManPage(path string, source []byte) error {
 			lines[i] = strings.TrimLeft(line, "\t")
 		}
 	}
-	return os.WriteFile(path, []byte(strings.Join(lines, "\n")), 0o644) //nolint:gosec // Exported manuals contain public documentation.
+	return replaceManPage(path, []byte(strings.Join(lines, "\n")))
 }
 
 func init() {

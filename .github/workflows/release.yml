@@ -88,6 +88,9 @@ jobs:
         # Update package.json with the new version
         npm version $NPM_VERSION --no-git-tag-version --allow-same-version
 
+    - name: Set up Task
+      uses: go-task/setup-task@v2
+
     - name: Publish to npm
       run: npm publish --access public
       env:

@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"bytes"
+	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -11,6 +12,37 @@ import (
 
 	"github.com/spf13/cobra"
 )
+
+func TestManNpmManifest(t *testing.T) {
+	t.Parallel()
+	data, err := os.ReadFile("../package.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var manifest struct {
+		Man []string `json:"man"`
+	}
+	if err = json.Unmarshal(data, &manifest); err != nil {
+		t.Fatal(err)
+	}
+	pages, err := availableManualPages(rootCmd)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := make(map[string]bool, len(pages))
+	for _, page := range pages {
+		want["man/man"+page.section+"/"+page.name+"."+page.section] = true
+	}
+	for _, name := range manifest.Man {
+		if !want[name] {
+			t.Errorf("unexpected or duplicate npm manual %q; run npm run prepack", name)
+		}
+		delete(want, name)
+	}
+	for name := range want {
+		t.Errorf("missing npm manual %q; run npm run prepack", name)
+	}
+}
 
 func TestManSourceCoverage(t *testing.T) {
 	t.Parallel()
@@ -257,51 +289,5 @@ func TestDocumentationHelp(t *testing.T) {
 				t.Fatalf("help: %v stdout=%s stderr=%s", err, out, &stderr)
 			}
 		})
-	}
-}
-
-func TestManInstallDirectory(t *testing.T) {
-	t.Parallel()
-	for _, mode := range []string{"default", "xdg", "relative-xdg", "override"} {
-		t.Run(mode, func(t *testing.T) {
-			t.Parallel()
-			command := offlineCLI(t, "--profile", "missing-profile", "man")
-			directory := filepath.Join(command.Dir, ".local", "share", "man")
-			switch mode {
-			case "xdg":
-				dataHome := filepath.Join(t.TempDir(), "user data")
-				command.Env = append(command.Env, "XDG_DATA_HOME="+dataHome)
-				directory = filepath.Join(dataHome, "man")
-			case "relative-xdg":
-				command.Env = append(command.Env, "XDG_DATA_HOME=relative-data")
-			case "override":
-				directory = filepath.Join(t.TempDir(), "manuals")
-				command.Args = append(command.Args, "--output", directory)
-				command.Env = append(command.Env, "HOME=", "USERPROFILE=", "XDG_DATA_HOME=relative-data")
-			}
-			out, err := command.CombinedOutput()
-			if err != nil {
-				t.Fatalf("install: %v: %s", err, out)
-			}
-			if mode != "override" && string(out) != "Installed man pages in "+directory+"\n" {
-				t.Errorf("unexpected installation message: %s", out)
-			}
-			checkManualContent(t, readManuals(t, directory))
-			if mode == "relative-xdg" {
-				if _, err := os.Stat(filepath.Join(command.Dir, "relative-data")); !os.IsNotExist(err) {
-					t.Errorf("relative XDG_DATA_HOME must be ignored: %v", err)
-				}
-			}
-		})
-	}
-}
-
-func TestManInstallWithoutHome(t *testing.T) {
-	t.Parallel()
-	command := offlineCLI(t, "man")
-	command.Env = append(command.Env, "HOME=", "USERPROFILE=")
-	out, err := command.CombinedOutput()
-	if err == nil || !bytes.Contains(out, []byte("use --output to choose one")) {
-		t.Fatalf("expected actionable missing-home error: %v: %s", err, out)
 	}
 }

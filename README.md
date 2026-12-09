@@ -25,6 +25,15 @@ npm install -g @conductor-oss/conductor-cli
 
 This will automatically download and install the appropriate binary for your platform.
 
+With npm 12, allow the package's binary download script explicitly:
+
+```bash
+npm install -g --allow-scripts=@conductor-oss/conductor-cli @conductor-oss/conductor-cli
+```
+
+After installing or upgrading, run `conductor man` to ensure man pages (usage
+manuals) are installed.
+
 ### Quick Install (macOS/Linux)
 
 Install the latest version using curl:
@@ -122,17 +131,20 @@ which conductor        # e.g. /opt/homebrew/bin/conductor
 conductor --version
 ```
 
-### Shell completion and manuals
+### Installing man pages (usage manuals)
 
-For completion setup, run `conductor completion <shell> --help` with `bash`, `zsh`,
-`fish`, or `powershell`.
-
-Install and read the manuals:
+Install into a specific directory:
 
 ```sh
-conductor man
-man conductor-workflow-start
-man 7 conductor-workers
+conductor man --output ~/.local/share/man
+```
+
+#### View usage manuals
+
+Read a command's manual without installing it:
+
+```sh
+conductor man --view workflow
 ```
 
 ### Manual Installation
@@ -206,6 +218,8 @@ After installing, you'll get tab completion when typing `conductor <TAB>`.
     * [Quick Install (macOS/Linux)](#quick-install--macoslinux-)
     * [Quick Install (Windows)](#quick-install--windows-)
     * [Using Homebrew (macOS/Linux)](#using-homebrew--macoslinux-)
+    * [Installing man pages (usage manuals)](#installing-man-pages-usage-manuals)
+      * [View usage manuals](#view-usage-manuals)
     * [Manual Installation](#manual-installation)
     * [Verify Installation](#verify-installation)
     * [Shell Completion](#shell-completion)
