@@ -8,17 +8,13 @@
   },
   "files": [
     "cli.js",
-    "install.js"
+    "install.js",
+    "man/"
   ],
   "scripts": {
     "prepack": "node scripts/prepare-npm-manuals.js",
     "postinstall": "node install.js"
   },
-  "files": [
-    "cli.js",
-    "install.js",
-    "man/"
-  ],
   "repository": {
     "type": "git",
     "url": "git+https://github.com/conductor-oss/conductor-cli.git"
@@ -79,6 +75,8 @@
     "man/man1/conductor-api-gateway-service-update.1",
     "man/man1/conductor-api-gateway-service.1",
     "man/man1/conductor-api-gateway.1",
+    "man/man1/conductor-auth-create-api-key.1",
+    "man/man1/conductor-auth.1",
     "man/man1/conductor-completion-bash.1",
     "man/man1/conductor-completion-fish.1",
     "man/man1/conductor-completion-powershell.1",
@@ -91,10 +89,12 @@
     "man/man1/conductor-config.1",
     "man/man1/conductor-deploy.1",
     "man/man1/conductor-doctor.1",
+    "man/man1/conductor-integration-add-model.1",
     "man/man1/conductor-integration-create.1",
     "man/man1/conductor-integration-delete.1",
     "man/man1/conductor-integration-get.1",
     "man/man1/conductor-integration-list.1",
+    "man/man1/conductor-integration-models.1",
     "man/man1/conductor-integration-operations.1",
     "man/man1/conductor-integration-type-config.1",
     "man/man1/conductor-integration-types.1",

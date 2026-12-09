@@ -689,27 +689,8 @@ Delegate complex logic to external services:
 
 ### Option 4: Pre-process Data in Go
 
-If you need heavy dependencies, you can:
-
-1. Create a custom build of the worker with additional Go functions injected
-2. Add your own utility functions in `injectUtilities()` in `cmd/worker.go`
-3. Rebuild the CLI
-
-Example - Adding a custom function:
-
-```go
-// In cmd/worker.go, add to injectUtilities()
-vm.Set("myCustomFunction", func(data string) string {
-    // Your Go code here using any Go library
-    // Example: use a JSON schema validator, XML parser, etc.
-    return processedData
-})
-```
-
-Then use in JavaScript:
-```javascript
-const result = myCustomFunction($.task.inputData.xmlData);
-```
+For custom Go functions and CLI builds, see
+[CONTRIBUTING.md: Extending JavaScript workers](CONTRIBUTING.md#extending-javascript-workers).
 
 ### Option 5: Multiple Script Files (Workaround)
 
@@ -832,39 +813,6 @@ return {
 };
 ```
 
-## Adding More Utilities
-
-If you need additional utilities, you can extend the worker by:
-
-1. **Editing `cmd/worker.go`**
-2. **Adding functions to `injectUtilities()`**
-3. **Rebuilding the CLI**
-
-Example - Add XML parsing:
-```go
-// In cmd/worker.go
-import "encoding/xml"
-
-// In injectUtilities()
-vm.Set("parseXML", func(xmlStr string) map[string]interface{} {
-    var result map[string]interface{}
-    err := xml.Unmarshal([]byte(xmlStr), &result)
-    if err != nil {
-        return map[string]interface{}{"error": err.Error()}
-    }
-    return result
-})
-```
-
-Then use in JavaScript:
-```javascript
-const xmlData = $.task.inputData.xmlString;
-const parsed = parseXML(xmlData);
-if (parsed.error) {
-  console.error("XML parsing failed:", parsed.error);
-}
-```
-
 ## Summary
 
 | Need | Solution |
@@ -875,7 +823,7 @@ if (parsed.error) {
 | Environment variables | Use `util.env()` |
 | Small utilities | Include JavaScript code inline |
 | Complex libraries | Call external APIs via `http` |
-| Custom Go functions | Modify `injectUtilities()` and rebuild |
+| Custom Go functions | [Extend the JavaScript worker](CONTRIBUTING.md#extending-javascript-workers) |
 
 The JavaScript worker is designed for lightweight task processing with HTTP integration. For heavy processing or complex dependencies, consider calling external services that have full library support.
 

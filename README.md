@@ -258,6 +258,7 @@ After installing, you'll get tab completion when typing `conductor <TAB>`.
     * [Authentication Errors](#authentication-errors)
     * [Resource Not Found](#resource-not-found)
     * [Profile Not Found](#profile-not-found)
+  * [Contributing](#contributing)
   * [For AI Assistants & LLMs](#for-ai-assistants--llms)
 <!-- TOC -->
 
@@ -1113,6 +1114,13 @@ Error: Profile 'prod' doesn't exist (expected file: ~/.conductor-cli/config-prod
 
 ---
 
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for development tool installation, code
+structure, build and test commands, and manual generation.
+
 ## For AI Assistants & LLMs
 
-For a concise, LLM-optimized reference with command tables, exit codes, and canonical examples, see **[CLAUDE.md](./CLAUDE.md)**.
+Read [AGENTS.md](AGENTS.md) for agent instructions and documentation links.
+[CLAUDE.md](CLAUDE.md) points to the same file. Contributor guidance is maintained
+in [CONTRIBUTING.md](CONTRIBUTING.md).
