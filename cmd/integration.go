@@ -127,13 +127,24 @@ func newIntegrationCommand() *cobra.Command {
   conductor integration operations payments-test --name "List Charges"`
 	ops.Flags().String("type", "", "Discover by provider type")
 	ops.Flags().String("name", "", "Inspect an exact operation name")
-	create := add("create [json_payload]", "Create a saved connection from JSON, --file or stdin", cobra.MaximumNArgs(1), createConnection)
+	create := add("create [json_payload]", "Create a saved connection from JSON, --file, stdin, or interactively", cobra.MaximumNArgs(1), createConnection)
 	create.Long = `Create a saved connection from a JSON argument, --file, or stdin. Supply the connection name and provider type. If category is omitted or empty, the CLI uses the registered provider category. Run conductor integration type-config <type> for provider-specific configuration fields.
 
-Use $.env.VAR as the entire string value of a configuration field to read it from the CLI environment. Other fields, including description, remain literal.`
+Use $.env.VAR as the entire string value of a configuration field to read it from the CLI environment. Other fields, including description, remain literal.
+
+Interactive mode (--interactive, or no JSON and no --file in a terminal) asks for the provider type, the connection name and each configuration field the provider declares. Secret fields are read with a hidden prompt and are never accepted with --set. For AI model providers it then offers the models the key can use. Prompts go to stderr; stdout gets the same JSON result as the other modes.`
 	create.Example = `  conductor integration create '{"name":"payments-test","type":"stripe","category":"MCP","enabled":true,"description":"Test payments","configuration":{"api_key":"$.env.STRIPE_TEST_KEY"}}'
-  conductor integration create --file connection.json`
+  conductor integration create --file connection.json
+  conductor integration create --interactive
+  conductor integration create -i --type anthropic --model claude-sonnet-4-6
+  conductor integration create -i --type aws_bedrock_anthropic --set connectionType=EXTERNAL_ROLE --set region=us-east-1`
 	create.Flags().String("file", "", "Read a JSON object from a file")
+	addInteractiveCreateFlags(create)
+	models := add("models <name>", "List the models registered under an AI model connection", cobra.ExactArgs(1), listConnectionModels)
+	models.Flags().Bool("available", false, "List the models the provider's key offers instead")
+	addModel := add("add-model <name>", "Register models under an AI model connection", cobra.ExactArgs(1), addConnectionModels)
+	addModel.Example = `  conductor integration add-model anthropic --model claude-sonnet-4-6 --model claude-haiku-4-5`
+	addModel.Flags().StringArray("model", nil, "Model id to add (repeatable)")
 	update := add("update <name> [json_payload]", "Update a saved connection from JSON, --file or stdin", cobra.RangeArgs(1, 2), updateConnection)
 	update.Long = `Update a saved connection from a JSON patch supplied as an argument, via --file, or on stdin. Only description, enabled, and configuration can be updated. Each supplied configuration field replaces its saved value. Omitted fields keep their values.
 
@@ -274,6 +285,17 @@ func resolveIntegrationEnv(value any, path string) (any, error) {
 }
 
 func createConnection(c *cobra.Command, a []string) (any, error) {
+	interactive, err := wantsInteractiveCreate(c, a)
+	if err != nil {
+		return nil, err
+	}
+	if interactive {
+		p, err := openCreatePrompter(c)
+		if err != nil {
+			return nil, err
+		}
+		return createConnectionInteractively(c, p)
+	}
 	var body map[string]json.RawMessage
 	if err := connectionInput(c, a, &body); err != nil {
 		return nil, err
@@ -283,23 +305,37 @@ func createConnection(c *cobra.Command, a []string) (any, error) {
 		strings.TrimSpace(name) == "" || strings.TrimSpace(t) == "" {
 		return nil, errors.New("name and type required")
 	}
-	client := internal.Transport()
-	path := integrationPath(name)
-	err := client.DoJSON(c.Context(), "GET", path, nil, nil)
+	if err := saveNewConnection(c, body, name, t); err != nil {
+		return nil, err
+	}
+	return map[string]string{"name": name, "type": t}, nil
+}
+
+// ensureNewConnection fails unless the server reports no connection called name.
+func ensureNewConnection(c *cobra.Command, name, t string) error {
+	err := internal.Transport().DoJSON(c.Context(), "GET", integrationPath(name), nil, nil)
 	if err == nil {
-		return nil, errors.New("integration already exists")
+		return errors.New("integration already exists")
 	}
 	var apiErr *transport.APIError
 	if !errors.As(err, &apiErr) || apiErr.Status != 404 {
-		return nil, integrationRequestError("creation", t, err)
+		return integrationRequestError("creation", t, err)
 	}
-	if err = resolveConnectionCategory(c, body, t); err != nil {
-		return nil, err
+	return nil
+}
+
+// saveNewConnection creates the connection, filling in the provider's category when body has none.
+func saveNewConnection(c *cobra.Command, body map[string]json.RawMessage, name, t string) error {
+	if err := ensureNewConnection(c, name, t); err != nil {
+		return err
 	}
-	if err := client.DoJSON(c.Context(), "POST", path, body, nil); err != nil {
-		return nil, integrationRequestError("creation", t, err)
+	if err := resolveConnectionCategory(c, body, t); err != nil {
+		return err
 	}
-	return map[string]string{"name": name, "type": t}, nil
+	if err := internal.Transport().DoJSON(c.Context(), "POST", integrationPath(name), body, nil); err != nil {
+		return integrationRequestError("creation", t, err)
+	}
+	return nil
 }
 
 // The provider endpoint replaces these fields on POST. Keep its GET response in

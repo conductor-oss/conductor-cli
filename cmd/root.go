@@ -79,6 +79,7 @@ func isEnterpriseServer() bool {
 // machine and therefore need no API client (and no server configuration).
 var localOnlyCommands = map[string]bool{
 	"config": true,
+	"auth":   true,
 	"server": true,
 	"update": true,
 }
@@ -224,7 +225,7 @@ var rootCmd = &cobra.Command{
 }
 
 func Execute(ctx context.Context) {
-	if err := fang.Execute(ctx, rootCmd); err != nil {
+	if err := fang.Execute(ctx, rootCmd, fang.WithErrorHandler(createAPIKeyErrorHandler)); err != nil {
 		os.Exit(1)
 	}
 }
@@ -244,11 +245,14 @@ func effectiveProfile() string {
 	return os.Getenv("CONDUCTOR_PROFILE")
 }
 
-// isSavingConfig reports whether this is `config save`, which may name a profile
-// whose file does not exist yet.
+// isSavingConfig reports whether this is `config save` or `auth create-api-key`, which may
+// name a profile whose file does not exist yet.
 func isSavingConfig() bool {
 	for i, arg := range os.Args {
 		if arg == "config" && i+1 < len(os.Args) && os.Args[i+1] == "save" {
+			return true
+		}
+		if arg == "auth" && i+1 < len(os.Args) && os.Args[i+1] == "create-api-key" {
 			return true
 		}
 	}
