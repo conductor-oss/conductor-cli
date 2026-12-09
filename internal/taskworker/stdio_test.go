@@ -17,6 +17,7 @@ import (
 	"context"
 	"encoding/json"
 	"os/exec"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -63,7 +64,7 @@ func TestStdioHandlerReceivesFullTaskOnStdin(t *testing.T) {
 	if got.Status != StatusCompleted {
 		t.Fatalf("Status = %q, want COMPLETED", got.Status)
 	}
-	echoed, ok := got.Output["echoed"].(map[string]interface{})
+	echoed, ok := got.Output["echoed"].(map[string]any)
 	if !ok {
 		t.Fatalf("Output[echoed] = %#v, want an object", got.Output["echoed"])
 	}
@@ -282,12 +283,12 @@ func TestStdioHandlerConcurrentUse(t *testing.T) {
 	const n = 8
 	var wg sync.WaitGroup
 	results := make([]Result, n)
-	for i := 0; i < n; i++ {
+	for i := range n {
 		wg.Add(1)
 		go func(i int) {
 			defer wg.Done()
 			task := stdioTask()
-			task.ID = string(rune('a' + i))
+			task.ID = strconv.Itoa(i)
 			results[i] = h.Handle(context.Background(), task)
 		}(i)
 	}
@@ -297,7 +298,7 @@ func TestStdioHandlerConcurrentUse(t *testing.T) {
 		if got.Status != StatusCompleted {
 			t.Errorf("result %d status = %q, want COMPLETED", i, got.Status)
 		}
-		if want := string(rune('a' + i)); got.Output["id"] != want {
+		if want := strconv.Itoa(i); got.Output["id"] != want {
 			t.Errorf("result %d id = %v, want %q — concurrent Handle calls crossed state", i, got.Output["id"], want)
 		}
 	}

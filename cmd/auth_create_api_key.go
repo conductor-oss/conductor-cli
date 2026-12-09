@@ -69,31 +69,25 @@ var authCmd = &cobra.Command{
 var createAPIKeyCmd = &cobra.Command{
 	Use:   "create-api-key",
 	Short: "Create an application access key from the browser and save it as a profile",
-	Long: `Sign in to an Orkes Conductor server from your browser, create (or reuse) an
-application and an access key for it, and save that key as a CLI profile.
-No key or secret is typed, pasted or printed.
+	Long: `Sign in to an Orkes Conductor server from your browser, create an access
+key for your application, and save it as a CLI profile. No key or
+secret is typed, pasted or printed.
 
-The CLI listens on 127.0.0.1 for one request, opens the server's CLI sign-in
-page (/cli/approve), and waits. After you sign in and click Approve, the page
-finds your own application (--name, default "default_app") or creates it,
-creates an access key for it and hands it to the CLI, which checks the key and
-saves ~/.conductor-cli/config-<profile>.yaml.
+The CLI opens the server's /cli/approve page and listens on 127.0.0.1 for its
+answer. After you click Approve, the page finds or creates your application
+(--name, default "default_app") and hands a new access key to the CLI, which
+checks it and saves ~/.conductor-cli/config-<profile>.yaml.
 
-It works on Orkes Conductor servers that offer CLI sign-in. Before opening
-anything it checks the server:
+Before opening anything it checks the server:
   - open-source Conductor needs no key: "create-api-key failed (oss_server)"
-  - CLI_APPROVAL isn't true in <server>/context.js:
-    "create-api-key failed (no_approval_page)". Create a key under Access Control
-    -> Applications instead and run 'conductor config save'.
+  - no CLI_APPROVAL in <server>/context.js: "create-api-key failed (no_approval_page)"
 
-The browser and the CLI must run on the same computer. Otherwise (SSH, a
-container), create a key under Access Control -> Applications and use
-'conductor config save'.
+In that case, or when the browser runs on another computer (SSH, a container),
+create a key under Access Control -> Applications and run 'conductor config save'.
 
-Without --server it asks for one, defaulting to Developer Edition
-(https://developer.orkescloud.com). The profile defaults to "developer" for
-Developer Edition, else the first label of the host (acme for
-acme.orkesconductor.com).`,
+Without --server it asks, defaulting to Developer Edition
+(https://developer.orkescloud.com). The profile defaults to "developer" there,
+else the host's first label (acme for acme.orkesconductor.com).`,
 	Example: `  # Developer Edition, application "default_app" (the default --name)
   conductor auth create-api-key --name default_app
 

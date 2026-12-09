@@ -11,20 +11,21 @@
  * specific language governing permissions and limitations under the License.
  */
 
-
 package cmd
 
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
-	"github.com/conductor-sdk/conductor-go/sdk/model"
-	"github.com/conductor-oss/conductor-cli/internal"
-	"github.com/spf13/cobra"
 	"os"
 	"strconv"
 	"strings"
 	"text/tabwriter"
+
+	"github.com/conductor-oss/conductor-cli/internal"
+	"github.com/conductor-sdk/conductor-go/sdk/model"
+	"github.com/spf13/cobra"
 )
 
 var webhookCmd = &cobra.Command{
@@ -44,7 +45,7 @@ var (
 	deleteWebHookMetadataCmd = &cobra.Command{
 		Use:          "delete <webhook_id>",
 		Short:        "Delete Webhook",
-		RunE:         delete,
+		RunE:         deleteWebhook,
 		SilenceUsage: true,
 		Example:      "webhook delete <webhook_id>",
 	}
@@ -76,10 +77,11 @@ var (
 
 func list(cmd *cobra.Command, args []string) error {
 	if !isEnterpriseServer() {
-		return fmt.Errorf("Not supported in OSS Conductor")
+		return errors.New("not supported in OSS Conductor")
 	}
 
 	webhookClient := internal.GetWebhooksConfigClient()
+	//nolint:bodyclose // The Conductor SDK consumes and closes the response body.
 	webhooks, _, err := webhookClient.GetAllWebhook(context.Background())
 	if err != nil {
 		return parseAPIError(err, "Failed to list webhooks")
@@ -94,46 +96,26 @@ func list(cmd *cobra.Command, args []string) error {
 	case OutputFormatJSON:
 		data, err := json.MarshalIndent(webhooks, "", "  ")
 		if err != nil {
-			return fmt.Errorf("error marshaling webhooks: %v", err)
+			return fmt.Errorf("error marshaling webhooks: %w", err)
 		}
 		fmt.Println(string(data))
 	case OutputFormatCSV:
 		csvWriter := NewCSVWriter()
 		csvWriter.WriteHeader("NAME", "WEBHOOK ID", "WORKFLOWS", "URL")
 		for _, webhook := range webhooks {
-			workflows := []string{}
-			if webhook.WorkflowsToStart != nil {
-				for wf := range webhook.WorkflowsToStart {
-					workflows = append(workflows, wf)
-				}
-			}
-			if webhook.ReceiverWorkflowNamesToVersions != nil {
-				for wf := range webhook.ReceiverWorkflowNamesToVersions {
-					workflows = append(workflows, wf)
-				}
-			}
+			workflows := webhookWorkflowNames(webhook)
 			workflowStr := strings.Join(workflows, "; ")
-			webhookURL := fmt.Sprintf("/api/webhook/%s", webhook.Id)
+			webhookURL := "/api/webhook/" + webhook.Id
 			csvWriter.WriteRow(webhook.Name, webhook.Id, workflowStr, webhookURL)
 		}
-		csvWriter.Flush()
+		return csvWriter.Flush()
 	default:
 		// Print as table
 		w := tabwriter.NewWriter(os.Stdout, 0, 0, 3, ' ', 0)
-		fmt.Fprintln(w, "NAME\tWEBHOOK ID\tWORKFLOWS\tURL")
+		_, _ = fmt.Fprintln(w, "NAME\tWEBHOOK ID\tWORKFLOWS\tURL")
 		for _, webhook := range webhooks {
 			// Get workflow names from both fields
-			workflows := []string{}
-			if webhook.WorkflowsToStart != nil {
-				for wf := range webhook.WorkflowsToStart {
-					workflows = append(workflows, wf)
-				}
-			}
-			if webhook.ReceiverWorkflowNamesToVersions != nil {
-				for wf := range webhook.ReceiverWorkflowNamesToVersions {
-					workflows = append(workflows, wf)
-				}
-			}
+			workflows := webhookWorkflowNames(webhook)
 
 			workflowStr := "-"
 			if len(workflows) > 0 {
@@ -144,24 +126,24 @@ func list(cmd *cobra.Command, args []string) error {
 			}
 
 			// Construct webhook URL (standard Conductor webhook URL format)
-			webhookURL := fmt.Sprintf("/api/webhook/%s", webhook.Id)
+			webhookURL := "/api/webhook/" + webhook.Id
 
-			fmt.Fprintf(w, "%s\t%s\t%s\t%s\n",
+			_, _ = fmt.Fprintf(w, "%s\t%s\t%s\t%s\n",
 				webhook.Name,
 				webhook.Id,
 				workflowStr,
 				webhookURL,
 			)
 		}
-		w.Flush()
+		return w.Flush()
 	}
 
 	return nil
 }
 
-func delete(cmd *cobra.Command, args []string) error {
+func deleteWebhook(cmd *cobra.Command, args []string) error {
 	if !isEnterpriseServer() {
-		return fmt.Errorf("Not supported in OSS Conductor")
+		return errors.New("not supported in OSS Conductor")
 	}
 
 	var id string
@@ -176,7 +158,7 @@ func delete(cmd *cobra.Command, args []string) error {
 			// Reading from pipe
 			data, err := os.ReadFile("/dev/stdin")
 			if err != nil {
-				return fmt.Errorf("error reading from stdin: %v", err)
+				return fmt.Errorf("error reading from stdin: %w", err)
 			}
 			id = strings.TrimSpace(string(data))
 		} else {
@@ -191,6 +173,7 @@ func delete(cmd *cobra.Command, args []string) error {
 	}
 
 	webhookClient := internal.GetWebhooksConfigClient()
+	//nolint:bodyclose // The Conductor SDK consumes and closes the response body.
 	_, err := webhookClient.DeleteWebhook(context.Background(), id)
 	if err != nil {
 		return err
@@ -202,7 +185,7 @@ func delete(cmd *cobra.Command, args []string) error {
 
 func get(cmd *cobra.Command, args []string) error {
 	if !isEnterpriseServer() {
-		return fmt.Errorf("Not supported in OSS Conductor")
+		return errors.New("not supported in OSS Conductor")
 	}
 
 	if len(args) == 0 {
@@ -210,6 +193,7 @@ func get(cmd *cobra.Command, args []string) error {
 	}
 
 	webhookClient := internal.GetWebhooksConfigClient()
+	//nolint:bodyclose // The Conductor SDK consumes and closes the response body.
 	webhook, _, err := webhookClient.GetWebhook(context.Background(), args[0])
 	if err != nil {
 		return parseAPIError(err, fmt.Sprintf("Failed to get webhook '%s'", args[0]))
@@ -222,7 +206,7 @@ func get(cmd *cobra.Command, args []string) error {
 
 func create(cmd *cobra.Command, args []string) error {
 	if !isEnterpriseServer() {
-		return fmt.Errorf("Not supported in OSS Conductor")
+		return errors.New("not supported in OSS Conductor")
 	}
 
 	name, _ := cmd.Flags().GetString("name")
@@ -238,52 +222,46 @@ func create(cmd *cobra.Command, args []string) error {
 	var err error
 
 	// Check if using file or flags first
-	if file != "" {
+	switch {
+	case file != "":
 		// Read from file
+		// #nosec G304 -- The CLI reads a file selected by the local user.
 		data, err = os.ReadFile(file)
 		if err != nil {
-			return fmt.Errorf("error reading file: %v", err)
+			return fmt.Errorf("error reading file: %w", err)
 		}
 		err = json.Unmarshal(data, &webhookConfig)
 		if err != nil {
-			return fmt.Errorf("error parsing JSON: %v", err)
+			return fmt.Errorf("error parsing JSON: %w", err)
 		}
-	} else if name != "" || sourcePlatform != "" || verifier != "" {
+	case name != "" || sourcePlatform != "" || verifier != "":
 		// Build from flags
 		webhookConfig = model.WebhookConfig{
 			Name: name,
 		}
 
-		if sourcePlatform != "" {
-			webhookConfig.SourcePlatform = sourcePlatform
-		}
+		webhookConfig.SourcePlatform = sourcePlatform
 
-		if verifier != "" {
-			webhookConfig.Verifier = verifier
-		}
+		webhookConfig.Verifier = verifier
 
-		if headers != "" {
-			webhookConfig.Headers = parseHeaderMap(headers)
-		}
+		webhookConfig.Headers = parseHeaderMap(headers)
 
-		if workflowsToStart != "" {
-			webhookConfig.WorkflowsToStart = parseWorkflowMap(workflowsToStart)
-		}
+		webhookConfig.WorkflowsToStart = parseWorkflowMap(workflowsToStart)
 
 		if receiverWorkflows != "" {
 			webhookConfig.ReceiverWorkflowNamesToVersions = parseWorkflowMap(receiverWorkflows)
 		}
-	} else {
+	default:
 		// Reading from stdin (pipe)
 		stat, _ := os.Stdin.Stat()
 		if (stat.Mode() & os.ModeCharDevice) == 0 {
 			data, err = os.ReadFile("/dev/stdin")
 			if err != nil {
-				return fmt.Errorf("error reading from stdin: %v", err)
+				return fmt.Errorf("error reading from stdin: %w", err)
 			}
 			err = json.Unmarshal(data, &webhookConfig)
 			if err != nil {
-				return fmt.Errorf("error parsing JSON from stdin: %v", err)
+				return fmt.Errorf("error parsing JSON from stdin: %w", err)
 			}
 		} else {
 			return cmd.Usage()
@@ -291,9 +269,10 @@ func create(cmd *cobra.Command, args []string) error {
 	}
 
 	webhookClient := internal.GetWebhooksConfigClient()
+	//nolint:bodyclose // The Conductor SDK consumes and closes the response body.
 	result, _, err := webhookClient.CreateWebhook(context.Background(), webhookConfig)
 	if err != nil {
-		return fmt.Errorf("error creating webhook: %v", err)
+		return fmt.Errorf("error creating webhook: %w", err)
 	}
 
 	data, _ = json.MarshalIndent(result, "", "   ")
@@ -303,7 +282,7 @@ func create(cmd *cobra.Command, args []string) error {
 
 func updateWebhook(cmd *cobra.Command, args []string) error {
 	if !isEnterpriseServer() {
-		return fmt.Errorf("Not supported in OSS Conductor")
+		return errors.New("not supported in OSS Conductor")
 	}
 
 	if len(args) == 0 {
@@ -319,9 +298,10 @@ func updateWebhook(cmd *cobra.Command, args []string) error {
 	// Check file flag first
 	if file != "" {
 		// Read from file
+		// #nosec G304 -- The CLI reads a file selected by the local user.
 		data, err = os.ReadFile(file)
 		if err != nil {
-			return fmt.Errorf("error reading file: %v", err)
+			return fmt.Errorf("error reading file: %w", err)
 		}
 	} else {
 		// Check if reading from stdin (pipe)
@@ -330,23 +310,24 @@ func updateWebhook(cmd *cobra.Command, args []string) error {
 			// Reading from pipe
 			data, err = os.ReadFile("/dev/stdin")
 			if err != nil {
-				return fmt.Errorf("error reading from stdin: %v", err)
+				return fmt.Errorf("error reading from stdin: %w", err)
 			}
 		} else {
-			return fmt.Errorf("--file is required or pipe JSON to stdin")
+			return errors.New("--file is required or pipe JSON to stdin")
 		}
 	}
 
 	var webhookConfig model.WebhookConfig
 	err = json.Unmarshal(data, &webhookConfig)
 	if err != nil {
-		return fmt.Errorf("error parsing JSON: %v", err)
+		return fmt.Errorf("error parsing JSON: %w", err)
 	}
 
 	webhookClient := internal.GetWebhooksConfigClient()
+	//nolint:bodyclose // The Conductor SDK consumes and closes the response body.
 	result, _, err := webhookClient.UpdateWebhook(context.Background(), webhookConfig, id)
 	if err != nil {
-		return fmt.Errorf("error updating webhook: %v", err)
+		return fmt.Errorf("error updating webhook: %w", err)
 	}
 
 	data, _ = json.MarshalIndent(result, "", "   ")
@@ -361,11 +342,11 @@ func parseWorkflowMap(input string) map[string]int32 {
 		return result
 	}
 
-	pairs := strings.Split(input, ",")
-	for _, pair := range pairs {
+	pairs := strings.SplitSeq(input, ",")
+	for pair := range pairs {
 		parts := strings.Split(strings.TrimSpace(pair), ":")
 		if len(parts) == 2 {
-			version, err := strconv.Atoi(parts[1])
+			version, err := strconv.ParseInt(parts[1], 10, 32)
 			if err == nil {
 				result[parts[0]] = int32(version)
 			}
@@ -381,8 +362,8 @@ func parseHeaderMap(input string) map[string]string {
 		return result
 	}
 
-	pairs := strings.Split(input, ",")
-	for _, pair := range pairs {
+	pairs := strings.SplitSeq(input, ",")
+	for pair := range pairs {
 		parts := strings.SplitN(strings.TrimSpace(pair), ":", 2)
 		if len(parts) == 2 {
 			result[parts[0]] = parts[1]
@@ -407,7 +388,7 @@ func init() {
 	createWebHookMetadataCmd.Flags().String("headers", "", "Headers as key:value pairs (format: key1:value1,key2:value2)")
 
 	updateWebHookMetadataCmd.Flags().String("file", "", "JSON file containing webhook configuration (required)")
-	updateWebHookMetadataCmd.MarkFlagRequired("file")
+	_ = updateWebHookMetadataCmd.MarkFlagRequired("file")
 
 	webhookCmd.AddCommand(
 		listWebHookMetadataCmd,
@@ -416,4 +397,15 @@ func init() {
 		updateWebHookMetadataCmd,
 		deleteWebHookMetadataCmd,
 	)
+}
+
+func webhookWorkflowNames(webhook model.WebhookConfig) []string {
+	workflows := []string{}
+	for name := range webhook.WorkflowsToStart {
+		workflows = append(workflows, name)
+	}
+	for name := range webhook.ReceiverWorkflowNamesToVersions {
+		workflows = append(workflows, name)
+	}
+	return workflows
 }

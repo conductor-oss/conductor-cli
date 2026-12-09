@@ -11,13 +11,13 @@
  * specific language governing permissions and limitations under the License.
  */
 
-
 package cmd
 
 import (
 	"errors"
-	"github.com/conductor-sdk/conductor-go/sdk/settings"
 	"net/http"
+
+	"github.com/conductor-sdk/conductor-go/sdk/settings"
 )
 
 type ConfigTokenManager struct {

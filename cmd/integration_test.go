@@ -54,22 +54,23 @@ func TestSavedConnectionRejectsInvalidPatch(t *testing.T) {
 }
 
 func TestIntegrationCommandsRequireEnterprise(t *testing.T) {
-	previous := serverType
-	t.Cleanup(func() { serverType = previous })
-	serverType = "OSS"
+	previous := configuredServerType
+	t.Cleanup(func() { configuredServerType = previous })
+	configuredServerType = "OSS"
 	group, _, err := rootCmd.Find([]string{"integration"})
 	if err != nil || group.Name() != "integration" {
 		t.Fatal("integration command missing")
 	}
 	for _, command := range group.Commands() {
 		t.Run(command.Name(), func(t *testing.T) {
-			if err := command.RunE(command, nil); err == nil || err.Error() != "Connected Apps are not supported in OSS Conductor. If this profile points to Orkes Conductor, use --server-type Enterprise or set CONDUCTOR_SERVER_TYPE=Enterprise." {
+			if err := command.RunE(command, nil); err == nil || err.Error() != "connected apps are not supported in OSS Conductor. If this profile points to Orkes Conductor, use --server-type Enterprise or set CONDUCTOR_SERVER_TYPE=Enterprise" {
 				t.Fatalf("expected Enterprise guard, got %v", err)
 			}
 		})
 	}
 }
 
+//nolint:gocyclo // Keep environment resolution, credential redaction, and request assertions together for each scenario.
 func TestIntegrationEnvReferences(t *testing.T) {
 	const secret = "synthetic-\"key\"\n$.env.KEEP_LITERAL"
 	const missing = "CONDUCTOR_CLI_TEST_UNSET_130"
@@ -79,9 +80,9 @@ func TestIntegrationEnvReferences(t *testing.T) {
 	}
 	t.Setenv("CONDUCTOR_INTEGRATED_APPS_TEST_KEY", secret)
 	t.Setenv("TEST_CONN_EMPTY", "")
-	previousType, previousTransport := serverType, internal.Transport()
-	serverType = "Enterprise"
-	t.Cleanup(func() { serverType = previousType; internal.SetTransport(previousTransport) })
+	previousType, previousTransport := configuredServerType, internal.Transport()
+	configuredServerType = "Enterprise"
+	t.Cleanup(func() { configuredServerType = previousType; internal.SetTransport(previousTransport) })
 
 	for _, operation := range []string{"create", "update"} {
 		for _, scenario := range []string{"success", "missing", "empty", "server rejection"} {
@@ -109,7 +110,7 @@ func TestIntegrationEnvReferences(t *testing.T) {
 						if operation == "create" {
 							w.WriteHeader(http.StatusNotFound)
 						} else {
-							fmt.Fprint(w, `{"type":"test","category":"MCP","configuration":{"existing":"$.env.TEST_CONN_EMPTY"}}`)
+							_, _ = fmt.Fprint(w, `{"type":"test","category":"MCP","configuration":{"existing":"$.env.TEST_CONN_EMPTY"}}`)
 						}
 						return
 					}
@@ -158,18 +159,19 @@ func TestIntegrationEnvReferences(t *testing.T) {
 				cmd.SetErr(&output)
 				t.Cleanup(func() { cmd.SetOut(nil); cmd.SetErr(nil); cmd.SetIn(nil); _ = cmd.Flags().Set("file", "") })
 				var args []string
-				if operation == "update" {
+				switch {
+				case operation == "update":
 					args = []string{"example"}
 					cmd.SetIn(strings.NewReader(body))
-				} else if scenario == "success" {
+				case scenario == "success":
 					file := filepath.Join(t.TempDir(), "create.json")
-					if err := os.WriteFile(file, []byte(body), 0600); err != nil {
+					if err = os.WriteFile(file, []byte(body), 0600); err != nil {
 						t.Fatal(err)
 					}
-					if err := cmd.Flags().Set("file", file); err != nil {
+					if err = cmd.Flags().Set("file", file); err != nil {
 						t.Fatal(err)
 					}
-				} else {
+				default:
 					args = []string{body}
 				}
 				err = cmd.RunE(cmd, args)
@@ -196,11 +198,11 @@ func TestIntegrationEnvReferences(t *testing.T) {
 
 func integrationTestServer(t *testing.T, handler http.HandlerFunc) {
 	t.Helper()
-	previousType, previousTransport := serverType, internal.Transport()
+	previousType, previousTransport := configuredServerType, internal.Transport()
 	server := httptest.NewServer(handler)
-	serverType = "Enterprise"
+	configuredServerType = "Enterprise"
 	internal.SetTransport(transport.Config{BaseURL: server.URL})
-	t.Cleanup(func() { server.Close(); serverType = previousType; internal.SetTransport(previousTransport) })
+	t.Cleanup(func() { server.Close(); configuredServerType = previousType; internal.SetTransport(previousTransport) })
 }
 
 func runIntegration(input string, args ...string) (string, error) {
@@ -227,10 +229,10 @@ func TestIntegrationDiscoveryFormats(t *testing.T) {
 				wantNames = append(wantNames, "Disabled")
 			}
 			integrationTestServer(t, func(w http.ResponseWriter, r *http.Request) {
-				if r.Method != "GET" || r.URL.RequestURI() != wantURL {
+				if r.Method != http.MethodGet || r.URL.RequestURI() != wantURL {
 					t.Errorf("unexpected %s %s", r.Method, r.URL)
 				}
-				fmt.Fprint(w, rows)
+				_, _ = fmt.Fprint(w, rows)
 			})
 			for _, format := range []string{"table", "json", "csv"} {
 				args := append([]string{command}, filter...)
@@ -241,33 +243,7 @@ func TestIntegrationDiscoveryFormats(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				var names []string
-				switch format {
-				case "json":
-					var got []connectionSummary
-					if err := json.Unmarshal([]byte(out), &got); err != nil {
-						t.Fatal(err)
-					}
-					for _, v := range got {
-						names = append(names, v.Name)
-					}
-				case "csv":
-					records, err := csv.NewReader(strings.NewReader(out)).ReadAll()
-					if err != nil || len(records) < 2 || records[0][0] != "NAME" || records[1][4] != "comma, here" {
-						t.Fatalf("invalid CSV: %q", out)
-					}
-					for _, record := range records[1:] {
-						names = append(names, record[0])
-					}
-				case "table":
-					lines := strings.Split(strings.TrimSpace(out), "\n")
-					if strings.Fields(lines[0])[0] != "NAME" {
-						t.Fatalf("invalid table: %q", out)
-					}
-					for _, line := range lines[1:] {
-						names = append(names, strings.Fields(line)[0])
-					}
-				}
+				names := integrationOutputNames(t, format, out)
 				if !reflect.DeepEqual(names, wantNames) {
 					t.Fatalf("%s got %v want %v", format, names, wantNames)
 				}
@@ -291,21 +267,22 @@ func TestIntegrationOutputFlagScope(t *testing.T) {
 	}
 }
 
+//nolint:gocyclo // Keep the shared discovery fixture and schema/redaction assertions together.
 func TestIntegrationGetAndOperationSchemas(t *testing.T) {
 	const ops = `[{"api":"Invoke","inputSchema":{"data":{"type":"object"}},"outputSchema":{"data":{"type":"string"}}}]`
 	calls := 0
 	integrationTestServer(t, func(w http.ResponseWriter, r *http.Request) {
 		calls++
-		if r.Method != "GET" {
+		if r.Method != http.MethodGet {
 			t.Error(r.Method)
 		}
 		switch r.URL.Path {
 		case "/integrations/provider/sample":
-			fmt.Fprint(w, `{"configuration":{"api_key":"private-marker","z":"present","empty":"","unset":null}}`)
+			_, _ = fmt.Fprint(w, `{"configuration":{"api_key":"private-marker","z":"present","empty":"","unset":null}}`)
 		case "/integrations/def/test":
-			fmt.Fprintf(w, `{"configuration":[{"fieldName":"key","dependsOn":[{"fieldName":"mode"}]}],"apis":%s}`, ops)
+			_, _ = fmt.Fprintf(w, `{"configuration":[{"fieldName":"key","dependsOn":[{"fieldName":"mode"}]}],"apis":%s}`, ops)
 		case "/integrations/sample/def/apis":
-			fmt.Fprint(w, `[{"api":"Saved-only"}]`)
+			_, _ = fmt.Fprint(w, `[{"api":"Saved-only"}]`)
 		default:
 			t.Error(r.URL.Path)
 			http.NotFound(w, r)
@@ -355,30 +332,24 @@ func TestIntegrationGetAndOperationSchemas(t *testing.T) {
 func TestIntegrationDelete(t *testing.T) {
 	deleted := 0
 	integrationTestServer(t, func(w http.ResponseWriter, r *http.Request) {
-		if r.Method == "DELETE" && r.URL.Path == "/integrations/provider/missing" {
-			http.NotFound(w, r)
+		if r.Method != http.MethodDelete {
+			t.Error("unexpected delete method")
 			return
 		}
-		if r.Method != "DELETE" || r.URL.Path != "/integrations/provider/sample" {
+		switch r.URL.Path {
+		case "/integrations/provider/missing":
+			http.NotFound(w, r)
+		case "/integrations/provider/sample":
+			deleted++
+		default:
 			t.Error("unexpected delete target")
 		}
-		deleted++
 	})
 	oldYes := yes
 	t.Cleanup(func() { yes = oldYes })
 	for _, reply := range []string{"n\n", "\n"} {
-		r, w, err := os.Pipe()
-		if err != nil {
-			t.Fatal(err)
-		}
-		fmt.Fprint(w, reply)
-		w.Close()
-		stdin := os.Stdin
-		os.Stdin = r
 		yes = false
-		out, err := runIntegration("", "delete", "sample")
-		os.Stdin = stdin
-		r.Close()
+		out, err := runIntegrationWithReply(t, reply, "delete", "sample")
 		if err != nil || !strings.Contains(out, "Deletion cancelled") || deleted != 0 {
 			t.Fatal("decline did not cancel")
 		}
@@ -392,6 +363,7 @@ func TestIntegrationDelete(t *testing.T) {
 	}
 }
 
+//nolint:gocyclo // Keep category lookup, write prevention, and credential rotation checks together for each scenario.
 func TestIntegrationCreateCategoryAndRotation(t *testing.T) {
 	for _, tc := range []struct {
 		label, category, definition, want string
@@ -405,23 +377,23 @@ func TestIntegrationCreateCategoryAndRotation(t *testing.T) {
 			lookups := 0
 			integrationTestServer(t, func(w http.ResponseWriter, r *http.Request) {
 				switch {
-				case r.URL.Path == "/integrations/def/test" && r.Method == "GET":
+				case r.URL.Path == "/integrations/def/test" && r.Method == http.MethodGet:
 					lookups++
 					w.WriteHeader(tc.status)
-					fmt.Fprintf(w, `{"category":%q,"message":"private-marker"}`, tc.definition)
+					_, _ = fmt.Fprintf(w, `{"category":%q,"message":"private-marker"}`, tc.definition)
 				case r.URL.Path != "/integrations/provider/sample":
 					t.Error(r.URL.Path)
-				case r.Method == "POST":
+				case r.Method == http.MethodPost:
 					var err error
 					saved, err = io.ReadAll(r.Body)
 					if err != nil {
 						t.Error(err)
 					}
-				case r.Method == "GET":
+				case r.Method == http.MethodGet:
 					if saved == nil {
-						w.WriteHeader(404)
+						w.WriteHeader(http.StatusNotFound)
 					} else {
-						w.Write(saved)
+						_, _ = w.Write(saved)
 					}
 				default:
 					t.Error(r.Method)
@@ -463,11 +435,11 @@ func TestIntegrationUpdateRejectsConflictingInput(t *testing.T) {
 
 func TestIntegrationLookupErrorHidesServerBody(t *testing.T) {
 	integrationTestServer(t, func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != "GET" {
+		if r.Method != http.MethodGet {
 			t.Error("failed lookup must prevent a write")
 		}
 		w.WriteHeader(http.StatusForbidden)
-		fmt.Fprint(w, `{"message":"private-marker"}`)
+		_, _ = fmt.Fprint(w, `{"message":"private-marker"}`)
 	})
 	for _, args := range [][]string{{"create", `{"type":"test","name":"sample"}`}, {"update", "sample"}} {
 		out, err := runIntegration(`{"enabled":true}`, args...)
@@ -494,4 +466,56 @@ func TestIntegrationRejectsReservedEnvReferences(t *testing.T) {
 			}
 		})
 	}
+}
+
+func integrationOutputNames(t *testing.T, format, out string) []string {
+	t.Helper()
+	var names []string
+	switch format {
+	case "json":
+		var got []connectionSummary
+		if err := json.Unmarshal([]byte(out), &got); err != nil {
+			t.Fatal(err)
+		}
+		for _, v := range got {
+			names = append(names, v.Name)
+		}
+	case "csv":
+		records, err := csv.NewReader(strings.NewReader(out)).ReadAll()
+		if err != nil || len(records) < 2 || records[0][0] != "NAME" || records[1][4] != "comma, here" {
+			t.Fatalf("invalid CSV: %q", out)
+		}
+		for _, record := range records[1:] {
+			names = append(names, record[0])
+		}
+	case "table":
+		lines := strings.Split(strings.TrimSpace(out), "\n")
+		if strings.Fields(lines[0])[0] != "NAME" {
+			t.Fatalf("invalid table: %q", out)
+		}
+		for _, line := range lines[1:] {
+			names = append(names, strings.Fields(line)[0])
+		}
+	}
+	return names
+}
+
+func runIntegrationWithReply(t *testing.T, reply string, args ...string) (string, error) {
+	t.Helper()
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = r.Close() }()
+	if _, err = fmt.Fprint(w, reply); err != nil {
+		_ = w.Close()
+		t.Fatal(err)
+	}
+	if err = w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	stdin := os.Stdin
+	os.Stdin = r
+	defer func() { os.Stdin = stdin }()
+	return runIntegration("", args...)
 }

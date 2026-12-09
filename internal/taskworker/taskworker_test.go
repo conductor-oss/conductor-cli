@@ -73,7 +73,7 @@ func task(id string) Task {
 
 func okHandler() Handler {
 	return HandlerFunc(func(ctx context.Context, t Task) Result {
-		return Result{Status: StatusCompleted, Output: map[string]interface{}{"id": t.ID}}
+		return Result{Status: StatusCompleted, Output: map[string]any{"id": t.ID}}
 	})
 }
 
@@ -246,7 +246,7 @@ func TestRunConversionErrorFailsOnlyThatTaskAndPeersStillRun(t *testing.T) {
 func TestRunBatchExecutesConcurrently(t *testing.T) {
 	const n = 4
 	batch := make([]PolledTask, 0, n)
-	for i := 0; i < n; i++ {
+	for i := range n {
 		batch = append(batch, PolledTask{Task: task(string(rune('a' + i)))})
 	}
 	r := &fakeRunner{batches: [][]PolledTask{batch}}
@@ -265,8 +265,7 @@ func TestRunBatchExecutesConcurrently(t *testing.T) {
 	barrierMet := make(chan struct{})
 	go func() { wg.Wait(); close(barrierMet) }()
 
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	ctx := t.Context()
 	go w.Run(ctx, "greet", h)
 
 	select {

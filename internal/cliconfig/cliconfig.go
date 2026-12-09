@@ -41,6 +41,7 @@ var Keys = []string{"server", "server-type", "auth-key", "auth-secret", "auth-to
 
 // envVars mirrors the BindEnv calls in cmd/root.go. The two must agree, or
 // reported sources lie.
+// #nosec G101 -- This is a configuration key or test token, not a credential.
 var envVars = map[string]string{
 	"server":      "CONDUCTOR_SERVER_URL",
 	"server-type": "CONDUCTOR_SERVER_TYPE",

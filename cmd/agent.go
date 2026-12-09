@@ -16,6 +16,7 @@ package cmd
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"regexp"
@@ -80,18 +81,18 @@ func renderAgentList(agents []agent.AgentSummary, format OutputFormat) error {
 		for _, a := range agents {
 			w.WriteRow(a.Name, strconv.Itoa(a.Version), a.Type, a.Description)
 		}
-		w.Flush()
+		return w.Flush()
 	default:
 		if len(agents) == 0 {
 			fmt.Println("No agents found.")
 			return nil
 		}
 		w := tabwriter.NewWriter(os.Stdout, 0, 0, 3, ' ', 0)
-		fmt.Fprintln(w, "NAME\tVERSION\tTYPE\tDESCRIPTION")
+		_, _ = fmt.Fprintln(w, "NAME\tVERSION\tTYPE\tDESCRIPTION")
 		for _, a := range agents {
-			fmt.Fprintf(w, "%s\t%d\t%s\t%s\n", a.Name, a.Version, a.Type, a.Description)
+			_, _ = fmt.Fprintf(w, "%s\t%d\t%s\t%s\n", a.Name, a.Version, a.Type, a.Description)
 		}
-		w.Flush()
+		return w.Flush()
 	}
 	return nil
 }
@@ -210,19 +211,21 @@ func renderExecutionPage(page agent.ExecutionPage, format OutputFormat) error {
 		for _, e := range page.Results {
 			w.WriteRow(e.ExecutionID, e.AgentName, e.Status, truncateTimestamp(e.StartTime), formatMillis(e.ExecutionTime))
 		}
-		w.Flush()
+		return w.Flush()
 	default:
 		if len(page.Results) == 0 {
 			fmt.Println("No executions found.")
 			return nil
 		}
 		w := tabwriter.NewWriter(os.Stdout, 0, 0, 3, ' ', 0)
-		fmt.Fprintln(w, "ID\tAGENT\tSTATUS\tSTART TIME\tDURATION")
+		_, _ = fmt.Fprintln(w, "ID\tAGENT\tSTATUS\tSTART TIME\tDURATION")
 		for _, e := range page.Results {
-			fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n",
+			_, _ = fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n",
 				e.ExecutionID, e.AgentName, e.Status, truncateTimestamp(e.StartTime), formatMillis(e.ExecutionTime))
 		}
-		w.Flush()
+		if err := w.Flush(); err != nil {
+			return err
+		}
 		fmt.Printf("\n%d of %d execution(s).\n", len(page.Results), page.TotalHits)
 	}
 	return nil
@@ -260,7 +263,7 @@ var agentRespondCmd = &cobra.Command{
 	SilenceUsage: true,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		if !respondApprove && !respondDeny {
-			return fmt.Errorf("specify --approve or --deny")
+			return errors.New("specify --approve or --deny")
 		}
 		if err := internal.GetAgentService().Respond(cmd.Context(), args[0], agent.HumanResponse{
 			Approved: respondApprove,
@@ -324,7 +327,7 @@ var agentInitCmd = &cobra.Command{
 		}
 		cfg := map[string]any{
 			"name":         name,
-			"description":  fmt.Sprintf("%s agent", name),
+			"description":  name + " agent",
 			"model":        model,
 			"instructions": fmt.Sprintf("You are %s, a helpful AI assistant.", name),
 			"maxTurns":     defaultInitMaxTurns,
@@ -348,7 +351,7 @@ var agentInitCmd = &cobra.Command{
 		}
 
 		filename := fmt.Sprintf("%s.%s", name, ext)
-		if err := os.WriteFile(filename, data, 0o644); err != nil {
+		if err := os.WriteFile(filename, data, 0o600); err != nil {
 			return fmt.Errorf("write file: %w", err)
 		}
 		fmt.Printf("Created %s\n", filename)
@@ -363,13 +366,14 @@ var agentInitCmd = &cobra.Command{
 // JSON bytes. File access stays in the cmd layer; the service/client only ever see
 // parsed bytes — no path crosses a layer boundary.
 func loadAgentConfig(path string) (json.RawMessage, error) {
+	// #nosec G304 -- The CLI reads a file selected by the local user.
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, fmt.Errorf("read config file: %w", err)
 	}
 	var cfg map[string]any
-	if err := yaml.Unmarshal(data, &cfg); err != nil {
-		if err := json.Unmarshal(data, &cfg); err != nil {
+	if err = yaml.Unmarshal(data, &cfg); err != nil {
+		if err = json.Unmarshal(data, &cfg); err != nil {
 			return nil, fmt.Errorf("parse config file (tried YAML and JSON): %w", err)
 		}
 	}
@@ -386,7 +390,7 @@ func printRawJSON(raw json.RawMessage) error {
 	var buf bytes.Buffer
 	if err := json.Indent(&buf, raw, "", "  "); err != nil {
 		fmt.Println(string(raw))
-		return nil
+		return nil //nolint:nilerr // Raw output is the documented fallback for non-JSON responses.
 	}
 	fmt.Println(buf.String())
 	return nil

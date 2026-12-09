@@ -30,6 +30,7 @@ import (
 // Subprocess environment variables the AgentSpan SDKs read.
 const (
 	EnvServerURL = "AGENTSPAN_SERVER_URL"
+	// #nosec G101 -- This is a configuration key or test token, not a credential.
 	EnvAuthToken = "AGENTSPAN_AUTH_TOKEN"
 	EnvAutoStart = "AGENTSPAN_AUTO_START_SERVER"
 
@@ -95,6 +96,7 @@ func (execRunner) Run(ctx context.Context, env []string, name string, args ...st
 	ctx, cancel := context.WithTimeout(ctx, subprocessTimeout)
 	defer cancel()
 
+	// #nosec G204 -- The CLI intentionally runs the locally configured program and arguments.
 	cmd := exec.CommandContext(ctx, name, args...)
 	cmd.Env = env
 	cmd.Stderr = os.Stderr

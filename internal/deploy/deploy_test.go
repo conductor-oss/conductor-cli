@@ -25,8 +25,8 @@ func (s staticToken) Token(context.Context) (string, error) { return string(s), 
 
 func envValue(env []string, key string) (string, bool) {
 	for _, e := range env {
-		if strings.HasPrefix(e, key+"=") {
-			return strings.TrimPrefix(e, key+"="), true
+		if after, ok := strings.CutPrefix(e, key+"="); ok {
+			return after, true
 		}
 	}
 	return "", false

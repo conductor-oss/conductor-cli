@@ -17,6 +17,10 @@ conductor
 # Output of the go coverage tool, specifically when used with LiteIDE
 *.out
 
+# Local test reports
+/test-results.json
+/test-results.xml
+
 # Dependency directories (remove the comment below to include it)
 # vendor/
 

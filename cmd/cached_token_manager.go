@@ -11,10 +11,10 @@
  * specific language governing permissions and limitations under the License.
  */
 
-
 package cmd
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
@@ -122,9 +122,10 @@ func (m *CachedTokenManager) RefreshToken(httpSettings *settings.HttpSettings, h
 // fetchNewToken requests a new token from the authentication service
 func (m *CachedTokenManager) fetchNewToken(httpSettings *settings.HttpSettings, httpClient *http.Client) (string, error) {
 	if m.Key == "" || m.Secret == "" {
-		return "", fmt.Errorf("missing authentication credentials")
+		return "", errors.New("missing authentication credentials")
 	}
 
+	//nolint:bodyclose // The Conductor SDK consumes and closes the response body.
 	tokenResponse, _, err := authentication.GetToken(
 		*settings.NewAuthenticationSettings(m.Key, m.Secret),
 		httpSettings,
@@ -140,7 +141,7 @@ func (m *CachedTokenManager) fetchNewToken(httpSettings *settings.HttpSettings, 
 // saveCachedToken persists the cached token and expiry to the config file
 func (m *CachedTokenManager) saveCachedToken() error {
 	if m.configPath == "" {
-		return fmt.Errorf("config path not set")
+		return errors.New("config path not set")
 	}
 
 	// Read existing config
@@ -167,11 +168,11 @@ func (m *CachedTokenManager) saveCachedToken() error {
 }
 
 // readConfigFile reads the current config file
-func (m *CachedTokenManager) readConfigFile() (map[string]interface{}, error) {
+func (m *CachedTokenManager) readConfigFile() (map[string]any, error) {
 	// Check if file exists
 	if _, err := os.Stat(m.configPath); os.IsNotExist(err) {
 		// File doesn't exist, return empty config
-		return make(map[string]interface{}), nil
+		return make(map[string]any), nil
 	}
 
 	data, err := os.ReadFile(m.configPath)
@@ -179,7 +180,7 @@ func (m *CachedTokenManager) readConfigFile() (map[string]interface{}, error) {
 		return nil, err
 	}
 
-	var config map[string]interface{}
+	var config map[string]any
 	if err := yaml.Unmarshal(data, &config); err != nil {
 		return nil, err
 	}
@@ -228,7 +229,7 @@ func tokenCachePath(profileName string, envActive bool) (string, error) {
 	}
 	if cliconfig.IsDefault(profileName) {
 		if _, err := os.Stat(path); err != nil {
-			return "", nil
+			return "", nil //nolint:nilerr // An inaccessible default config disables optional token caching.
 		}
 	}
 	return path, nil

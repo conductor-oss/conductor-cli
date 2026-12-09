@@ -14,18 +14,30 @@
 package cmd
 
 import (
+	"encoding/csv"
+	"errors"
 	"testing"
 
 	"github.com/spf13/cobra"
 )
 
+func TestCSVWriterReturnsBufferedWriteError(t *testing.T) {
+	want := errors.New("output closed")
+	w := &CSVWriter{writer: csv.NewWriter(failingEventWriter{err: want})}
+	w.WriteHeader("NAME")
+	w.WriteRow("example")
+	if err := w.Flush(); !errors.Is(err, want) {
+		t.Fatalf("Flush error = %v, want %v", err, want)
+	}
+}
+
 func TestGetOutputFormat(t *testing.T) {
 	tests := []struct {
-		name       string
-		jsonFlag   bool
-		csvFlag    bool
-		want       OutputFormat
-		wantError  bool
+		name      string
+		jsonFlag  bool
+		csvFlag   bool
+		want      OutputFormat
+		wantError bool
 	}{
 		{
 			name:     "no flags returns table",

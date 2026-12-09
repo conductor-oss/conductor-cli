@@ -11,7 +11,6 @@
  * specific language governing permissions and limitations under the License.
  */
 
-
 package cmd
 
 import (
@@ -19,16 +18,17 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/antihax/optional"
-	"github.com/conductor-sdk/conductor-go/sdk/client"
-	"github.com/conductor-sdk/conductor-go/sdk/model"
-	"github.com/conductor-oss/conductor-cli/internal"
-	log "github.com/sirupsen/logrus"
-	"github.com/spf13/cobra"
 	"os"
 	"strings"
 	"text/tabwriter"
 	"time"
+
+	"github.com/antihax/optional"
+	"github.com/conductor-oss/conductor-cli/internal"
+	"github.com/conductor-sdk/conductor-go/sdk/client"
+	"github.com/conductor-sdk/conductor-go/sdk/model"
+	log "github.com/sirupsen/logrus"
+	"github.com/spf13/cobra"
 )
 
 var schedulerCmd = &cobra.Command{
@@ -38,7 +38,7 @@ var schedulerCmd = &cobra.Command{
 }
 
 var (
-	//Schedule Management
+	// Schedule Management
 	listSchedulerCmd = &cobra.Command{
 		Use:          "list",
 		Short:        "List Schedules",
@@ -126,6 +126,7 @@ func listSchedules(cmd *cobra.Command, args []string) error {
 		workflowNameOpt = optional.NewString(args[0])
 	}
 	options := client.SchedulerResourceApiGetAllSchedulesOpts{WorkflowName: workflowNameOpt}
+	//nolint:bodyclose // The Conductor SDK consumes and closes the response body.
 	schedules, _, err := schedulerClient.GetAllSchedules(context.Background(), &options)
 	if err != nil {
 		return parseSchedulerAPIError(err, "Failed to list schedules")
@@ -140,7 +141,7 @@ func listSchedules(cmd *cobra.Command, args []string) error {
 	case OutputFormatJSON:
 		data, err := json.MarshalIndent(schedules, "", "  ")
 		if err != nil {
-			return fmt.Errorf("error marshaling schedules: %v", err)
+			return fmt.Errorf("error marshaling schedules: %w", err)
 		}
 		fmt.Println(string(data))
 	case OutputFormatCSV:
@@ -165,11 +166,11 @@ func listSchedules(cmd *cobra.Command, args []string) error {
 				createdTime,
 			)
 		}
-		csvWriter.Flush()
+		return csvWriter.Flush()
 	default:
 		// Print as table
 		w := tabwriter.NewWriter(os.Stdout, 0, 0, 3, ' ', 0)
-		fmt.Fprintln(w, "NAME\tCRON\tWORKFLOW\tSTATUS\tCREATED TIME")
+		_, _ = fmt.Fprintln(w, "NAME\tCRON\tWORKFLOW\tSTATUS\tCREATED TIME")
 		for _, schedule := range schedules {
 			status := "active"
 			if schedule.Paused {
@@ -184,7 +185,7 @@ func listSchedules(cmd *cobra.Command, args []string) error {
 				createdTime = t.Format("2006-01-02 15:04:05")
 			}
 
-			fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n",
+			_, _ = fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n",
 				schedule.Name,
 				schedule.CronExpression,
 				workflowName,
@@ -192,7 +193,7 @@ func listSchedules(cmd *cobra.Command, args []string) error {
 				createdTime,
 			)
 		}
-		w.Flush()
+		return w.Flush()
 	}
 
 	return nil
@@ -204,7 +205,8 @@ func getSchedule(cmd *cobra.Command, args []string) error {
 		return cmd.Usage()
 	}
 
-	for i := 0; i < len(args); i++ {
+	for i := range args {
+		//nolint:bodyclose // The Conductor SDK consumes and closes the response body.
 		schedule, _, err := schedulerClient.GetSchedule(context.Background(), args[i])
 		if err != nil {
 			return parseSchedulerAPIError(err, fmt.Sprintf("Failed to get schedule '%s'", args[i]))
@@ -221,7 +223,7 @@ func deleteSchedule(cmd *cobra.Command, args []string) error {
 		return cmd.Usage()
 	}
 
-	for i := 0; i < len(args); i++ {
+	for i := range args {
 		name := args[i]
 
 		// Confirm deletion
@@ -230,6 +232,7 @@ func deleteSchedule(cmd *cobra.Command, args []string) error {
 			continue
 		}
 
+		//nolint:bodyclose // The Conductor SDK consumes and closes the response body.
 		_, _, err := schedulerClient.DeleteSchedule(context.Background(), name)
 		if err != nil {
 			return parseSchedulerAPIError(err, fmt.Sprintf("Failed to delete schedule '%s'", name))
@@ -245,7 +248,8 @@ func pauseSchedule(cmd *cobra.Command, args []string) error {
 		return cmd.Usage()
 	}
 
-	for i := 0; i < len(args); i++ {
+	for i := range args {
+		//nolint:bodyclose // The Conductor SDK consumes and closes the response body.
 		_, _, err := schedulerClient.PauseSchedule(context.Background(), args[i])
 		if err != nil {
 			return parseSchedulerAPIError(err, fmt.Sprintf("Failed to pause schedule '%s'", args[i]))
@@ -260,7 +264,8 @@ func resumeSchedule(cmd *cobra.Command, args []string) error {
 		return cmd.Usage()
 	}
 
-	for i := 0; i < len(args); i++ {
+	for i := range args {
+		//nolint:bodyclose // The Conductor SDK consumes and closes the response body.
 		_, _, err := schedulerClient.ResumeSchedule(context.Background(), args[i])
 		if err != nil {
 			return parseSchedulerAPIError(err, fmt.Sprintf("Failed to resume schedule '%s'", args[i]))
@@ -296,6 +301,7 @@ func searchScheduledExecutions(cmd *cobra.Command, args []string) error {
 		Query:    optional.NewString(query),
 		Sort:     optional.NewString("startTime:DESC"),
 	}
+	//nolint:bodyclose // The Conductor SDK consumes and closes the response body.
 	results, _, err := schedulerClient.SearchV2(context.Background(), &searchOpts)
 	if err != nil {
 		return parseSchedulerAPIError(err, "Failed to search scheduled executions")
@@ -314,6 +320,8 @@ func createSchedule(cmd *cobra.Command, args []string) error {
 func updateSchedule(cmd *cobra.Command, args []string) error {
 	return createOrUpdateSchedule(true, cmd, args)
 }
+
+//nolint:gocyclo // Three input modes and create/update validation need a separate refactor.
 func createOrUpdateSchedule(update bool, cmd *cobra.Command, args []string) error {
 	schedulerClient := internal.GetSchedulerClient()
 	var request model.SaveScheduleRequest
@@ -341,7 +349,7 @@ func createOrUpdateSchedule(update bool, cmd *cobra.Command, args []string) erro
 		inputJson, _ := cmd.Flags().GetString("input")
 		paused, _ := cmd.Flags().GetBool("paused")
 
-		var input map[string]interface{}
+		var input map[string]any
 		if inputJson != "" {
 			err = json.Unmarshal([]byte(inputJson), &input)
 			if err != nil {
@@ -366,15 +374,17 @@ func createOrUpdateSchedule(update bool, cmd *cobra.Command, args []string) erro
 
 		if len(args) == 1 {
 			file := args[0]
+			// #nosec G304 -- The CLI reads a file selected by the local user.
 			bytes, err = os.ReadFile(file)
 			if err != nil {
 				return err
 			}
 		} else {
 			// Check if stdin has data available
-			stat, err := os.Stdin.Stat()
+			var stat os.FileInfo
+			stat, err = os.Stdin.Stat()
 			if err != nil {
-				return fmt.Errorf("error checking stdin: %v", err)
+				return fmt.Errorf("error checking stdin: %w", err)
 			}
 
 			// If running interactively (no pipe/redirect), show usage
@@ -384,7 +394,7 @@ func createOrUpdateSchedule(update bool, cmd *cobra.Command, args []string) erro
 
 			bytes = read()
 			if len(bytes) == 0 {
-				return fmt.Errorf("no schedule data received from stdin")
+				return errors.New("no schedule data received from stdin")
 			}
 		}
 		err = json.Unmarshal(bytes, &request)
@@ -396,6 +406,7 @@ func createOrUpdateSchedule(update bool, cmd *cobra.Command, args []string) erro
 	// 200 with an empty body when the schedule does not exist; Orkes returns 404.
 	// Treat both as "does not exist".
 	var exists bool
+	//nolint:bodyclose // The Conductor SDK consumes and closes the response body.
 	existing, _, err := schedulerClient.GetSchedule(context.Background(), request.Name)
 	if err != nil {
 		var swaggerErr client.GenericSwaggerError
@@ -415,6 +426,7 @@ func createOrUpdateSchedule(update bool, cmd *cobra.Command, args []string) erro
 		return errors.New("a schedule already exists by this name " + request.Name + ". " +
 			"(hint: use update command to update the existing schedule) ")
 	}
+	//nolint:bodyclose // The Conductor SDK consumes and closes the response body.
 	_, _, err = schedulerClient.SaveSchedule(context.Background(), request)
 	if err != nil {
 		return parseSchedulerAPIError(err, fmt.Sprintf("Failed to save schedule '%s'", request.Name))
@@ -468,7 +480,7 @@ func parseSchedulerAPIError(err error, defaultMsg string) error {
 		return fmt.Errorf("%s: scheduler API returned 404.\n"+
 			"Hint: schedules require the scheduler module on the Conductor server. "+
 			"The default OSS jar (conductor-oss/conductor) and Orkes Conductor both ship it; "+
-			"custom OSS builds may not. Verify with: curl %s/scheduler/schedules", defaultMsg, url)
+			"custom OSS builds may not. Verify with: curl %s/scheduler/schedules", defaultMsg, configuredServerURL)
 	}
 	return parseAPIError(err, defaultMsg)
 }

@@ -73,7 +73,7 @@ func TestStdioResultJSON(t *testing.T) {
 func TestGojaResultJSON(t *testing.T) {
 	result := gojaResult{
 		Status: "COMPLETED",
-		Body: map[string]interface{}{
+		Body: map[string]any{
 			"message": "hello",
 		},
 	}
@@ -99,22 +99,22 @@ func TestGojaResultJSON(t *testing.T) {
 func TestHttpRequest(t *testing.T) {
 	t.Run("GET request", func(t *testing.T) {
 		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if r.Method != "GET" {
+			if r.Method != http.MethodGet {
 				t.Errorf("expected GET, got %s", r.Method)
 			}
 			if r.Header.Get("X-Custom") != "test" {
 				t.Errorf("missing custom header")
 			}
 			w.Header().Set("Content-Type", "application/json")
-			w.Write([]byte(`{"result":"ok"}`))
+			_, _ = w.Write([]byte(`{"result":"ok"}`))
 		}))
 		defer server.Close()
 
-		result := httpRequest("GET", server.URL, map[string]interface{}{"X-Custom": "test"}, "")
+		result := httpRequest(t.Context(), "GET", server.URL, map[string]any{"X-Custom": "test"}, "")
 		if result["status"] != http.StatusOK {
 			t.Errorf("status: got %v, want %d", result["status"], http.StatusOK)
 		}
-		body, ok := result["body"].(map[string]interface{})
+		body, ok := result["body"].(map[string]any)
 		if !ok {
 			t.Fatal("expected body to be a map")
 		}
@@ -125,14 +125,14 @@ func TestHttpRequest(t *testing.T) {
 
 	t.Run("POST request with body", func(t *testing.T) {
 		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if r.Method != "POST" {
+			if r.Method != http.MethodPost {
 				t.Errorf("expected POST, got %s", r.Method)
 			}
-			w.Write([]byte(`{"created":true}`))
+			_, _ = w.Write([]byte(`{"created":true}`))
 		}))
 		defer server.Close()
 
-		result := httpRequest("POST", server.URL, nil, `{"name":"test"}`)
+		result := httpRequest(t.Context(), "POST", server.URL, nil, `{"name":"test"}`)
 		if result["status"] != http.StatusOK {
 			t.Errorf("status: got %v, want %d", result["status"], http.StatusOK)
 		}
@@ -140,11 +140,11 @@ func TestHttpRequest(t *testing.T) {
 
 	t.Run("non-JSON response", func(t *testing.T) {
 		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			w.Write([]byte("plain text response"))
+			_, _ = w.Write([]byte("plain text response"))
 		}))
 		defer server.Close()
 
-		result := httpRequest("GET", server.URL, nil, "")
+		result := httpRequest(t.Context(), "GET", server.URL, nil, "")
 		if result["text"] != "plain text response" {
 			t.Errorf("text: got %v, want %q", result["text"], "plain text response")
 		}
@@ -154,7 +154,7 @@ func TestHttpRequest(t *testing.T) {
 	})
 
 	t.Run("connection error", func(t *testing.T) {
-		result := httpRequest("GET", "http://localhost:1", nil, "")
+		result := httpRequest(t.Context(), "GET", "http://localhost:1", nil, "")
 		if result["error"] == nil {
 			t.Error("expected error for connection failure")
 		}
@@ -166,7 +166,7 @@ func TestHttpRequest(t *testing.T) {
 
 func TestInjectUtilitiesCrypto(t *testing.T) {
 	vm := goja.New()
-	injectUtilities(vm)
+	injectUtilities(t.Context(), vm)
 
 	tests := []struct {
 		name   string
@@ -196,7 +196,7 @@ func TestInjectUtilitiesCrypto(t *testing.T) {
 
 func TestInjectUtilitiesString(t *testing.T) {
 	vm := goja.New()
-	injectUtilities(vm)
+	injectUtilities(t.Context(), vm)
 
 	tests := []struct {
 		name   string
@@ -228,7 +228,7 @@ func TestInjectUtilitiesString(t *testing.T) {
 
 func TestInjectUtilitiesSplit(t *testing.T) {
 	vm := goja.New()
-	injectUtilities(vm)
+	injectUtilities(t.Context(), vm)
 
 	val, err := vm.RunString(`JSON.stringify(str.split("a,b,c", ","))`)
 	if err != nil {
@@ -241,7 +241,7 @@ func TestInjectUtilitiesSplit(t *testing.T) {
 
 func TestInjectUtilitiesJoin(t *testing.T) {
 	vm := goja.New()
-	injectUtilities(vm)
+	injectUtilities(t.Context(), vm)
 
 	val, err := vm.RunString(`str.join(["a","b","c"], "-")`)
 	if err != nil {
@@ -254,10 +254,12 @@ func TestInjectUtilitiesJoin(t *testing.T) {
 
 func TestInjectUtilitiesEnv(t *testing.T) {
 	vm := goja.New()
-	injectUtilities(vm)
+	injectUtilities(t.Context(), vm)
 
-	os.Setenv("TEST_CONDUCTOR_VAR", "test_value")
-	defer os.Unsetenv("TEST_CONDUCTOR_VAR")
+	if err := os.Setenv("TEST_CONDUCTOR_VAR", "test_value"); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = os.Unsetenv("TEST_CONDUCTOR_VAR") }()
 
 	val, err := vm.RunString(`util.env("TEST_CONDUCTOR_VAR")`)
 	if err != nil {
@@ -279,7 +281,7 @@ func TestInjectUtilitiesEnv(t *testing.T) {
 
 func TestInjectUtilitiesUUID(t *testing.T) {
 	vm := goja.New()
-	injectUtilities(vm)
+	injectUtilities(t.Context(), vm)
 
 	val, err := vm.RunString(`util.uuid()`)
 	if err != nil {
@@ -293,12 +295,12 @@ func TestInjectUtilitiesUUID(t *testing.T) {
 func TestInjectUtilitiesHTTP(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		w.Write([]byte(`{"method":"` + r.Method + `"}`))
+		_, _ = w.Write([]byte(`{"method":"` + r.Method + `"}`))
 	}))
 	defer server.Close()
 
 	vm := goja.New()
-	injectUtilities(vm)
+	injectUtilities(t.Context(), vm)
 
 	// Test http.get
 	val, err := vm.RunString(`JSON.stringify(http.get("` + server.URL + `", {}))`)
