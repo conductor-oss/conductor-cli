@@ -20,7 +20,7 @@ func runCLI(t *testing.T, binary, endpoint string, args []string, input []byte) 
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, binary, append([]string{"foundry"}, args...)...)
+	cmd := exec.CommandContext(ctx, binary, append([]string{"deployments"}, args...)...)
 	cmd.Env = append(binaryEnv(t, endpoint), "FOUNDRY_WORKSPACE_ID=workspace")
 	cmd.Stdin = bytes.NewReader(input)
 	var stderr bytes.Buffer
@@ -81,13 +81,13 @@ func TestInputModes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	runCLI(t, binary, endpoint, []string{"deploy", "--task-def-names", "conductor_foundry_integration", "--name", "piped-demo", "--target", "default", "--archive", "-", "--json", "--wait"}, data)
+	runCLI(t, binary, endpoint, []string{"create", "--task-def-names", "conductor_foundry_integration", "--name", "piped-demo", "--target", "default", "--archive", "-", "--json", "--wait"}, data)
 	runCLI(t, binary, endpoint, []string{"artifact", "upload", "--archive", "-", "--json"}, data)
 	runCLI(t, binary, endpoint, []string{"get", "--name", "-", "--json"}, []byte("demo\ndemo\n"))
 }
 func commandCases(archive string) [][]string {
 	return [][]string{
-		{"deploy", "--task-def-names", "conductor_foundry_integration", "--name", "new-demo", "--archive", archive, "--target", "default", "--wait"},
+		{"create", "--task-def-names", "conductor_foundry_integration", "--name", "new-demo", "--archive", archive, "--target", "default", "--wait"},
 		{"get", "--name", "demo"}, {"list"}, {"list", "--name", "demo*"},
 		{"status", "--name", "demo"},
 		{"list-versions", "--name", "demo"},

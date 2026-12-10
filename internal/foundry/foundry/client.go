@@ -302,11 +302,11 @@ func (c *Client) explainError(err error) error {
 		if advisor, ok := c.tokens.(interface{ AuthenticationHint(int) string }); ok {
 			f.Hint = advisor.AuthenticationHint(f.Status)
 		} else {
-			f.Hint = "Check your credentials and workspace access. Run conductor foundry identity show and see conductor foundry login --help."
+			f.Hint = "Check your credentials and workspace access. Run conductor deployments identity show and see conductor deployments login --help."
 		}
 	default:
 		if f.Message == "HTTP transport failed" || f.Message == "HTTP request timed out" {
-			f.Hint = "Check --foundry-url or FOUNDRY_URL and your network connection; confirm the Foundry server is reachable. See conductor foundry login --help for setup."
+			f.Hint = "Check --foundry-url or FOUNDRY_URL and your network connection; confirm the Foundry server is reachable. See conductor deployments login --help for setup."
 		}
 	}
 	return &f

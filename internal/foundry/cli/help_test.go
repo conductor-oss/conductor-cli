@@ -10,7 +10,7 @@ import (
 
 func TestWaitFlagDiscovery(t *testing.T) {
 	for _, args := range [][]string{
-		{"deploy"}, {"update"}, {"delete"}, {"start"}, {"stop"}, {"scale"},
+		{"create"}, {"update"}, {"delete"}, {"start"}, {"stop"}, {"scale"},
 		{"take-snapshot"},
 		{"resume-snapshot"},
 		{"rollback"},

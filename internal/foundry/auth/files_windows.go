@@ -43,7 +43,7 @@ func secureDir(dir string) error {
 		windows.DACL_SECURITY_INFORMATION|windows.PROTECTED_DACL_SECURITY_INFORMATION, nil, nil, dacl, nil)
 }
 
-// replaceFile swaps the session file atomically. Another conductor foundry process can hold
+// replaceFile swaps the session file atomically. Another conductor deployments process can hold
 // the target open for a few milliseconds while reading, so sharing violations
 // are retried briefly.
 func replaceFile(from, to string) error {

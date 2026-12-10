@@ -22,7 +22,7 @@ The destination must be allowed by the profile. Network access is defined by
 the profile. Returns the ready workspace when creation completes.
 Requires tenant-admin access. Use --target NAME or --workspace-id ID on
 subsequent commands to select the new workspace.`,
-		Example: "  conductor foundry workspace create --name demo --profile-id PROFILE_UUID --profile-version 1 --destination-name DESTINATION",
+		Example: "  conductor deployments workspace create --name demo --profile-id PROFILE_UUID --profile-version 1 --destination-name DESTINATION",
 	}
 	f := cmd.Flags()
 	f.StringVarP(&request.Name, "name", "n", "", "New workspace name (1-200 UTF-16 code units)")

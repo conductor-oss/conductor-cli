@@ -15,7 +15,7 @@ func (r *Resolver) HumanLogin(ctx context.Context, inputs config.Auth, timeouts 
 		return nil, fault.New(2, "SSO login requires a non-blank --foundry-url or FOUNDRY_URL")
 	}
 	if inputs.KeyID != "" {
-		return nil, fault.New(2, "conductor foundry sso login cannot select a saved API key; unset FOUNDRY_KEY_ID and omit --key-id")
+		return nil, fault.New(2, "conductor deployments sso login cannot select a saved API key; unset FOUNDRY_KEY_ID and omit --key-id")
 	}
 	token, subject, err := conductoroauthderiv.HumanLogin(ctx, inputs.FoundryURL, timeouts, show)
 	if err != nil {
@@ -26,7 +26,7 @@ func (r *Resolver) HumanLogin(ctx context.Context, inputs config.Auth, timeouts 
 		return nil, err
 	}
 	session := r.request(inputs, !persist).session(SourceSession, foundry.NormalizeEndpoint(inputs.FoundryURL), "human:"+subject)
-	session.label, session.advice = "human session", "run conductor foundry sso login"
+	session.label, session.advice = "human session", "run conductor deployments sso login"
 	session.adopt(token, expiry)
 	if persist {
 		session.store, err = r.store()

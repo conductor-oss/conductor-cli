@@ -30,7 +30,7 @@ func (s *Service) awaitRun(ctx context.Context, step, id string, timeout time.Du
 	if err != nil {
 		f := *fault.From(err)
 		if f.Hint == "" {
-			f.Hint = "Inspect the Run with conductor foundry runs get --run-id " + id
+			f.Hint = "Inspect the Run with conductor deployments runs get --run-id " + id
 		}
 		return nil, &f
 	}
@@ -216,7 +216,7 @@ func runFailure(r foundry.Run, id string) error {
 	f := fault.New(8, "run "+id+": "+r.State)
 	if c := r.RuntimeConfiguration; c != nil {
 		f.Message += " (configuration " + c.ApplicationState + ", rollout " + c.RolloutState + ")"
-		f.Hint = "Configuration may remain applied. Inspect the Run with conductor foundry runs get --run-id " + id
+		f.Hint = "Configuration may remain applied. Inspect the Run with conductor deployments runs get --run-id " + id
 	}
 	if r.Error != nil {
 		f.Message += ": " + r.Error.Message

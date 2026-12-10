@@ -1,8 +1,8 @@
-% "CONDUCTOR-FOUNDRY-ARTIFACTS" "7" "2026-10-26" "Conductor CLI" "Conductor Manual"
+% "CONDUCTOR-DEPLOYMENTS-ARTIFACTS" "7" "2026-10-26" "Conductor CLI" "Conductor Manual"
 
 # NAME
 
-conductor-foundry-artifacts \- package applications for Foundry
+conductor-deployments-artifacts \- package applications for Foundry
 
 # DESCRIPTION
 
@@ -19,15 +19,15 @@ The upload limit is 256 MiB and 10,000 ZIP entries. Put an optional
 include only one. Keep JARs, PEX files, zipapps, and other application archives
 inside this outer ZIP.
 
-**conductor foundry deploy** uploads, prepares an Artifact, and creates a sandbox.
-**conductor foundry artifact upload** only stores the ZIP and returns its upload ID, file
+**conductor deployments create** uploads, prepares an Artifact, and creates a sandbox.
+**conductor deployments artifact upload** only stores the ZIP and returns its upload ID, file
 name, size, and SHA-256. Upload success does not establish image preparation or
 application startup success.
 
 # DEPLOYMENT
 
 Select an existing workspace with **--target** or **--workspace-id** when using
-**conductor foundry deploy**. Worker authentication defaults to **none**. Use
+**conductor deployments create**. Worker authentication defaults to **none**. Use
 **--worker-auth managed** and supply task definition names with
 **--task-def-names** to have Foundry provision Conductor credentials for those
 tasks.
@@ -39,7 +39,7 @@ alone does not select the deployment kind. Listing and name lookup include both 
 
 Deployment waits for artifact preparation, then returns after deployment
 acceptance by default. **--wait** also waits for rollout.
-See **conductor-foundry-configuration(7)** for workspace selection and Foundry authentication.
+See **conductor-deployments-configuration(7)** for workspace selection and Foundry authentication.
 
 # JVM
 
@@ -50,7 +50,7 @@ JAR without a build spec.
 
 ```sh
 zip app.zip app.jar
-conductor foundry deploy --name demo --archive app.zip --target default
+conductor deployments create --name demo --archive app.zip --target default
 ```
 
 To select a JAR explicitly, include this **build-spec.yaml** alongside it:
@@ -103,7 +103,7 @@ dependency metadata or complete a partially prepared application.
 
 ```sh
 zip app.zip app.pex
-conductor foundry deploy --name demo --archive app.zip --target default
+conductor deployments create --name demo --archive app.zip --target default
 ```
 
 A unique executable archive can be inferred. To select it explicitly:
@@ -362,7 +362,7 @@ For preparation errors, check the selected payload, build-spec fields, archive
 layout, and startup ambiguity. For startup errors, check the installer or
 bootstrap output, import paths, filesystem permissions, interpreter constraints,
 native libraries, and network access. A completed image build does not prove the
-application will run. Use **conductor foundry status** and **conductor foundry runs get** to inspect the
+application will run. Use **conductor deployments status** and **conductor deployments runs get** to inspect the
 sandbox and operation state; application output depends on the destination's
 logging facilities.
 
@@ -375,7 +375,7 @@ Separate multiple names with commas or repeat the option. Do not include a
 For Foundry to provision Conductor credentials, add **--worker-auth managed**:
 
 ```sh
-conductor foundry deploy --name demo --archive app.zip --target default --worker-auth managed --task-def-names hello_task
+conductor deployments create --name demo --archive app.zip --target default --worker-auth managed --task-def-names hello_task
 ```
 
 The task names must already exist in the configured worker service. Deploying
@@ -384,5 +384,5 @@ Worker credentials are separate from CLI authentication to Foundry.
 
 # SEE ALSO
 
-**conductor-foundry(1)**, **conductor-foundry-deploy(1)**, **conductor-foundry-artifact-upload(1)**,
-**conductor-foundry-runs-get(1)**, **conductor-foundry-configuration(7)**
+**conductor-deployments(1)**, **conductor-deployments-create(1)**, **conductor-deployments-artifact-upload(1)**,
+**conductor-deployments-runs-get(1)**, **conductor-deployments-configuration(7)**

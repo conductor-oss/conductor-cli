@@ -42,7 +42,7 @@ type commandSpec struct {
 }
 
 var commands = []commandSpec{
-	{"deploy", "Deploy a project ZIP", []string{"creation-name", "archive", "task-def-names", "worker-auth", "wait", "tag"}, false, false, nil},
+	{"create", "Deploy a project ZIP", []string{"creation-name", "archive", "task-def-names", "worker-auth", "wait", "tag"}, false, false, nil},
 	{"update", "Replace a sandbox's artifact", []string{"identifier", "archive", "wait"}, false, false, nil},
 	{"get", "Show sandbox details", []string{"identifier", "version"}, false, true, get},
 	{"list", "List sandboxes by name or status", []string{"pattern", "ignore-case", "status", "tag", "without-resources"}, true, false, list},
@@ -106,36 +106,36 @@ func (a *app) operationCommand(spec commandSpec) *cobra.Command {
 
 func operationHelp(cmd *cobra.Command, name string) {
 	switch name {
-	case "deploy":
+	case "create":
 		cmd.Long = `Upload a project ZIP, prepare an Artifact, and create a sandbox in an existing
 workspace. Defaults to an HTTP TOOL. --worker-auth managed creates a Conductor
 WORKER and requires --task-def-names. Waits for artifact preparation, then
 returns after deployment acceptance. Use --wait to wait for deployment completion.
 
-See conductor-foundry-artifacts(7) for packaging and worker authentication, and
-conductor-foundry-configuration(7) for workspace selection and login.`
-		cmd.Example = "  conductor foundry deploy --name demo --archive app.zip --target default\n  conductor foundry deploy --name worker --archive worker.zip --target default --worker-auth managed --task-def-names hello_task"
+See conductor-deployments-artifacts(7) for packaging and worker authentication, and
+conductor-deployments-configuration(7) for workspace selection and login.`
+		cmd.Example = "  conductor deployments create --name demo --archive app.zip --target default\n  conductor deployments create --name worker --archive worker.zip --target default --worker-auth managed --task-def-names hello_task"
 	case "upload":
 		cmd.Long = `Upload a project ZIP without preparing or deploying it. Returns the upload ID,
 file name, size, and SHA-256. Select a workspace; selection is optional when
 only one workspace is accessible.
 
-See conductor-foundry-artifacts(7) for packaging and conductor-foundry-configuration(7) for workspace selection.`
-		cmd.Example = "  conductor foundry artifact upload --archive app.zip --target default --json"
+See conductor-deployments-artifacts(7) for packaging and conductor-deployments-configuration(7) for workspace selection.`
+		cmd.Example = "  conductor deployments artifact upload --archive app.zip --target default --json"
 	case "update":
-		cmd.Long = "Replacing a sandbox's artifact is not yet supported by Foundry.\n\nSee conductor-foundry-artifacts(7) for packaging and deployment."
+		cmd.Long = "Replacing a sandbox's artifact is not yet supported by Foundry.\n\nSee conductor-deployments-artifacts(7) for packaging and deployment."
 	case "list":
 		cmd.Long = `List accessible sandboxes across all pages and workspaces. Tables show one row
 per observed pod or VM; --without-resources gives one row per sandbox.
 Use --target to select a workspace.
 
-See conductor-foundry-configuration(7) for filtering, resource status, and output formats.
-For authentication setup, run conductor foundry login --help.`
-		cmd.Example = "  conductor foundry list --foundry-url " + foundryurl.Example().String()
+See conductor-deployments-configuration(7) for filtering, resource status, and output formats.
+For authentication setup, run conductor deployments login --help.`
+		cmd.Example = "  conductor deployments list --foundry-url " + foundryurl.Example().String()
 	case "status":
 		cmd.Use = "status (--name NAME | --identifier UUID)"
-		cmd.Long = "Show one sandbox's observed state and latest run. Supply --name NAME or --identifier UUID; use conductor foundry list to find it. Use --foundry-url or FOUNDRY_URL to select the endpoint. For authentication setup, run conductor foundry login --help."
-		cmd.Example = "  conductor foundry status --name my-app --foundry-url " + foundryurl.Example().String()
+		cmd.Long = "Show one sandbox's observed state and latest run. Supply --name NAME or --identifier UUID; use conductor deployments list to find it. Use --foundry-url or FOUNDRY_URL to select the endpoint. For authentication setup, run conductor deployments login --help."
+		cmd.Example = "  conductor deployments status --name my-app --foundry-url " + foundryurl.Example().String()
 	}
 }
 
@@ -254,7 +254,7 @@ func validateInputs(cmd *cobra.Command, spec commandSpec, r request) error {
 	if err := validateSelector(cmd, spec, r); err != nil {
 		return err
 	}
-	if spec.name == "deploy" {
+	if spec.name == "create" {
 		if err := core.ValidateWorkerAuth(r.workerAuth); err != nil {
 			return err
 		}
@@ -279,7 +279,7 @@ func validateSelector(cmd *cobra.Command, spec commandSpec, r request) error {
 	if cmd.Flags().Changed("identifier") && r.identifier == "" {
 		return fault.New(2, "--identifier must be a UUID; use --name for a sandbox name")
 	}
-	if spec.name == "deploy" {
+	if spec.name == "create" {
 		return core.ValidateName(r.name)
 	}
 	if slices.Contains(spec.flags, "identifier") && r.selector().String() != "-" {
@@ -326,7 +326,7 @@ func (a *app) invoke(ctx context.Context, spec commandSpec, r request) (any, err
 	switch spec.name {
 	case "upload":
 		return a.service.Upload(ctx, source)
-	case "deploy":
+	case "create":
 		tags, err := core.ParseTags(r.tags)
 		if err != nil {
 			return nil, err

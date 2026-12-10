@@ -18,8 +18,8 @@ func (a *app) ssoCommand() *cobra.Command {
 the code printed here before approving. Use --no-browser for manual URL opening
 or sign-in from another device. Repeat when the session expires.
 
-See conductor-foundry-configuration(7) for endpoint setup, credential restrictions, and session management.`,
-		Example: "  conductor foundry sso login\n  conductor foundry sso login --no-browser",
+See conductor-deployments-configuration(7) for endpoint setup, credential restrictions, and session management.`,
+		Example: "  conductor deployments sso login\n  conductor deployments sso login --no-browser",
 		Args:    cobra.NoArgs,
 	}
 	login.Flags().BoolVar(&noBrowser, "no-browser", false, "Display the sign-in URL without opening a browser")

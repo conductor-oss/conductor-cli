@@ -135,7 +135,7 @@ func (c *contractCLI) checkRemainingCommands(created core.Created, name, archive
 	c.t.Helper()
 	c.checkUnsupported(created.ID, name)
 	before := len(c.routes.snapshot())
-	c.expectExit(4, "deploy", "--task-def-names", "conductor_foundry_integration", "--name", name, "--archive", "does-not-exist.zip")
+	c.expectExit(4, "create", "--task-def-names", "conductor_foundry_integration", "--name", name, "--archive", "does-not-exist.zip")
 	c.routes.assertNoWrites(c.t, before)
 	var items []core.Sandbox
 	c.mustRun(&items, "list", "--name", name+"*", "--status", "ready")
@@ -174,7 +174,7 @@ func (c *contractCLI) checkUnsupported(id, name string) {
 		{"delete-tag", "--identifier", id, "test"},
 		{"list-tags", "--identifier", id},
 		{"list", "--tag", "test=live"},
-		{"deploy", "--task-def-names", "conductor_foundry_integration", "--name", name + "-tags", "--archive", "does-not-exist.zip", "--tag", "test=live"},
+		{"create", "--task-def-names", "conductor_foundry_integration", "--name", name + "-tags", "--archive", "does-not-exist.zip", "--tag", "test=live"},
 	}
 	for _, args := range cases {
 		before := len(c.routes.snapshot())

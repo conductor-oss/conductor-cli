@@ -54,7 +54,7 @@ func NewCommand(args []string, streams Streams, env map[string]string) (*cobra.C
 }
 
 func foundryCommand(cmd *cobra.Command) *cobra.Command {
-	for cmd.Parent() != nil && cmd.Name() != "foundry" {
+	for cmd.Parent() != nil && cmd.Name() != "deployments" {
 		cmd = cmd.Parent()
 	}
 	return cmd
@@ -88,7 +88,7 @@ func Arguments(root *cobra.Command, args []string) []string {
 			i++
 			continue
 		}
-		if arg == "foundry" {
+		if arg == "deployments" {
 			prefix := append([]string{}, args[:i+1]...)
 			return append(prefix, logsArguments(root, args[i+1:])...)
 		}

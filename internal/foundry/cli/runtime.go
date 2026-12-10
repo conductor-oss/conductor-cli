@@ -31,8 +31,8 @@ its entire collection; omitted fields stay unchanged. Empty collections restore
 image defaults. Returns after acceptance; --wait waits for rollout. Values remain
 in Run history, so use non-secret configuration.
 
-See conductor-foundry-runtime(7) for input formats, managed variables, and failure behavior.`,
-		Example: "  conductor foundry runtime apply --name orders --file runtime.json\n  conductor foundry runtime apply --name orders --env LOG_LEVEL=debug --env QUEUE=orders\n  conductor foundry runtime apply --name orders --args-json '[\"--queue\",\"orders\"]'\n  conductor foundry runtime apply --name orders --clear-env"}
+See conductor-deployments-runtime(7) for input formats, managed variables, and failure behavior.`,
+		Example: "  conductor deployments runtime apply --name orders --file runtime.json\n  conductor deployments runtime apply --name orders --env LOG_LEVEL=debug --env QUEUE=orders\n  conductor deployments runtime apply --name orders --args-json '[\"--queue\",\"orders\"]'\n  conductor deployments runtime apply --name orders --clear-env"}
 	f := cmd.Flags()
 	f.StringVarP(&r.name, "name", "n", "", "Sandbox name")
 	f.StringVarP(&r.identifier, "identifier", "i", "", "Sandbox UUID")

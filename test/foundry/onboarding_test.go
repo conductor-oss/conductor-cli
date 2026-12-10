@@ -29,14 +29,14 @@ func TestBinarySetupGuidance(t *testing.T) {
 		code int
 		want []string
 	}{
-		{"missing endpoint list", []string{"list"}, 2, []string{"Foundry endpoint is not configured", "--foundry-url", "FOUNDRY_URL", "conductor foundry login --help"}},
-		{"missing endpoint status", []string{"status", "--name", "my-app"}, 2, []string{"Foundry endpoint is not configured", "conductor foundry login --help"}},
-		{"missing identifier", []string{"status"}, 2, []string{"identifier", "conductor foundry status --help"}},
-		{"missing login credentials", []string{"login"}, 5, []string{"FOUNDRY_TOKEN", "FOUNDRY_URL", "conductor foundry login --help"}},
-		{"root help", []string{"--help"}, 0, []string{"conductor foundry login --help", "conductor foundry list"}},
-		{"list help", []string{"list", "--help"}, 0, []string{"conductor-foundry-configuration(7)", "conductor foundry login --help"}},
-		{"status help", []string{"status", "--help"}, 0, []string{"--name", "conductor foundry list", "conductor foundry login --help"}},
-		{"login help", []string{"login", "--help"}, 0, []string{"FOUNDRY_URL", "FOUNDRY_URL", "FOUNDRY_TOKEN", "FOUNDRY_TOKEN", "conductor-foundry-configuration(7)", "conductor foundry identity show"}},
+		{"missing endpoint list", []string{"list"}, 2, []string{"Foundry endpoint is not configured", "--foundry-url", "FOUNDRY_URL", "conductor deployments login --help"}},
+		{"missing endpoint status", []string{"status", "--name", "my-app"}, 2, []string{"Foundry endpoint is not configured", "conductor deployments login --help"}},
+		{"missing identifier", []string{"status"}, 2, []string{"identifier", "conductor deployments status --help"}},
+		{"missing login credentials", []string{"login"}, 5, []string{"FOUNDRY_TOKEN", "FOUNDRY_URL", "conductor deployments login --help"}},
+		{"root help", []string{"--help"}, 0, []string{"conductor deployments login --help", "conductor deployments list"}},
+		{"list help", []string{"list", "--help"}, 0, []string{"conductor-deployments-configuration(7)", "conductor deployments login --help"}},
+		{"status help", []string{"status", "--help"}, 0, []string{"--name", "conductor deployments list", "conductor deployments login --help"}},
+		{"login help", []string{"login", "--help"}, 0, []string{"FOUNDRY_URL", "FOUNDRY_URL", "FOUNDRY_TOKEN", "FOUNDRY_TOKEN", "conductor-deployments-configuration(7)", "conductor deployments identity show"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := runBinary(t, binary, env, tc.args)

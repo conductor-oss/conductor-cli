@@ -75,9 +75,9 @@ func TestFailureResponses(t *testing.T) {
 			checkErrorEnvelope(t, got, tc.exit, tc.kind, tc.code, tc.message, tc.trace)
 			switch tc.status {
 			case http.StatusUnauthorized:
-				requireCLIText(t, got.stderr, "Foundry rejected FOUNDRY_TOKEN", "unset it", "conductor foundry login --help")
+				requireCLIText(t, got.stderr, "Foundry rejected FOUNDRY_TOKEN", "unset it", "conductor deployments login --help")
 			case http.StatusForbidden:
-				requireCLIText(t, got.stderr, "conductor foundry identity show", "workspace grants")
+				requireCLIText(t, got.stderr, "conductor deployments identity show", "workspace grants")
 			}
 			if count := wiremockRequestCount(t, endpoint, tc.method, tc.path, token); count != tc.attempts {
 				t.Fatalf("%s %s: %d requests, want %d", tc.method, tc.path, count, tc.attempts)
@@ -104,7 +104,7 @@ func TestFailureResponses(t *testing.T) {
 			"--json", "--retry", "0", "--request-timeout", "50ms", "list",
 		})
 		checkErrorEnvelope(t, got, 7, "timeout", "", "HTTP request timed out", "")
-		requireCLIText(t, got.stderr, "FOUNDRY_URL", "network connection", "conductor foundry login --help")
+		requireCLIText(t, got.stderr, "FOUNDRY_URL", "network connection", "conductor deployments login --help")
 		if count := wiremockRequestCount(t, endpoint, http.MethodGet, path, token); count != 1 {
 			t.Fatalf("%d requests for timeout, want 1", count)
 		}

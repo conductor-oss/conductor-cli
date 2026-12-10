@@ -96,7 +96,7 @@ func run(ctx context.Context, args []string, streams Streams, env map[string]str
 	if err != nil {
 		if !isOperational(err) {
 			usage := fault.New(2, err.Error())
-			commandPath := "foundry"
+			commandPath := "deployments"
 			if executed != nil {
 				commandPath = executed.CommandPath()
 			}
@@ -124,7 +124,7 @@ func (a *app) command() *cobra.Command {
 	if a.retry == 0 {
 		a.retry = foundry.DefaultRetry
 	}
-	root := &cobra.Command{Use: "foundry", Short: "Manage Foundry sandboxes and artifacts", Long: "Manage Foundry sandboxes and artifacts.\n\nGetting started: run conductor foundry login --help for endpoint and credential setup.\nUse conductor foundry identity show to inspect the selected identity, then conductor foundry list.\nInspect one sandbox with conductor foundry status --name NAME.\nFor artifact requirements, run conductor foundry deploy --help.", SilenceErrors: true, SilenceUsage: true}
+	root := &cobra.Command{Use: "deployments", Short: "Manage Foundry sandboxes and artifacts", Long: "Manage Foundry sandboxes and artifacts.\n\nGetting started: run conductor deployments login --help for endpoint and credential setup.\nUse conductor deployments identity show to inspect the selected identity, then conductor deployments list.\nInspect one sandbox with conductor deployments status --name NAME.\nFor artifact requirements, run conductor deployments create --help.", SilenceErrors: true, SilenceUsage: true}
 	var version bool
 	root.Flags().BoolVar(&version, "version", false, "Show version")
 	root.CompletionOptions.DisableDefaultCmd = true
@@ -163,7 +163,7 @@ func (a *app) command() *cobra.Command {
 	f.BoolVar(&a.output.NoHeaders, "no-headers", false, "Omit collection headers")
 	f.StringVar(&a.foundryURL, "foundry-url", "", "Foundry endpoint (or FOUNDRY_URL)")
 	f.StringVar(&a.keyID, "key-id", "", "Saved session selector (or FOUNDRY_KEY_ID)")
-	f.StringVarP(&a.target, "target", "t", "", "Workspace name or ID (deploy requires this or --workspace-id; filters list and name lookup)")
+	f.StringVarP(&a.target, "target", "t", "", "Workspace name or ID (create requires this or --workspace-id; filters list and name lookup)")
 	f.StringVar(&a.workspaceID, "workspace-id", "", "Workspace ID for creation and artifact uploads (must match --target when both are supplied)")
 	f.DurationVar(&a.timeouts.Request, "request-timeout", a.timeouts.Request, "Maximum duration of one HTTP request")
 	f.DurationVar(&a.timeouts.Connect, "connect-timeout", a.timeouts.Connect, "Maximum time to establish a connection")
@@ -268,7 +268,7 @@ func (a *app) resolveLogging(cmd *cobra.Command) error {
 	a.logLevel = level
 	logger := logging.New(logWriter{a}, logging.Options{Level: level, Terminal: a.streams.ErrTTY, Color: a.mode.Err.Color})
 	cmd.SetContext(logging.NewContext(cmd.Context(), logger))
-	logger.Debug("foundry", "version", buildinfo.Current().Version, "go", runtime.Version(), "os", runtime.GOOS, "arch", runtime.GOARCH, "command", cmd.CommandPath())
+	logger.Debug("deployments", "version", buildinfo.Current().Version, "go", runtime.Version(), "os", runtime.GOOS, "arch", runtime.GOARCH, "command", cmd.CommandPath())
 	return nil
 }
 

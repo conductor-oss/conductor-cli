@@ -95,7 +95,7 @@ func (r *Resolver) Login(ctx context.Context, inputs config.Auth, persist bool) 
 	var session *Session
 	var err error
 	if inputs.HasToken {
-		session, err = tokenSession(req, "API key", "run conductor foundry login --token TOKEN or set FOUNDRY_TOKEN; see conductor foundry login --help")
+		session, err = tokenSession(req, "API key", "run conductor deployments login --token TOKEN or set FOUNDRY_TOKEN; see conductor deployments login --help")
 		if err != nil {
 			return nil, err
 		}
@@ -139,7 +139,7 @@ type environmentToken struct{}
 func (environmentToken) claims(req *request) bool { return req.inputs.HasToken }
 
 func (environmentToken) resolve(req *request) (*Session, error) {
-	return tokenSession(req, "FOUNDRY_TOKEN", "replace it or unset it to use a saved session; see conductor foundry login --help")
+	return tokenSession(req, "FOUNDRY_TOKEN", "replace it or unset it to use a saved session; see conductor deployments login --help")
 }
 
 func tokenSession(req *request, label, advice string) (*Session, error) {
@@ -151,7 +151,7 @@ func tokenSession(req *request, label, advice string) (*Session, error) {
 	}
 	s := req.session(SourceEnvironment, "", "")
 	s.label, s.advice = label, advice
-	// An unusable token is reported by Token, so conductor foundry identity can still describe it.
+	// An unusable token is reported by Token, so conductor deployments identity can still describe it.
 	if !conductoroauthderiv.WellFormed(token) {
 		s.problem = fault.New(5, label+" is invalid; "+advice)
 		return s, nil
@@ -168,7 +168,7 @@ func availableStore(req *request) *store {
 	return s
 }
 
-// savedSession uses a session saved by conductor foundry login.
+// savedSession uses a session saved by conductor deployments login.
 // FOUNDRY_KEY_ID and the Foundry URL select among several.
 type savedSession struct{}
 
@@ -188,22 +188,22 @@ func (savedSession) resolve(req *request) (*Session, error) {
 	matches := selectedEntries(entries, req.inputs)
 	switch len(matches) {
 	case 0:
-		err := fault.New(5, "no saved session for "+selectionDescription(req.inputs)+"; run conductor foundry login")
+		err := fault.New(5, "no saved session for "+selectionDescription(req.inputs)+"; run conductor deployments login")
 		err.Hint = loginHint
 		return nil, err
 	case 1:
 		e := matches[0]
 		s := req.session(SourceSession, e.Issuer, e.KeyID)
-		s.label, s.advice = "saved session for "+describe(e.Issuer, e.KeyID), "run conductor foundry login --token TOKEN --foundry-url "+e.Issuer
+		s.label, s.advice = "saved session for "+describe(e.Issuer, e.KeyID), "run conductor deployments login --token TOKEN --foundry-url "+e.Issuer
 		if strings.HasPrefix(e.KeyID, "human:") {
-			s.label, s.advice = "human session", "run conductor foundry sso login --foundry-url "+e.Issuer
+			s.label, s.advice = "human session", "run conductor deployments sso login --foundry-url "+e.Issuer
 		}
 		s.file = e.File
 		s.adopt(e.Token, e.Expiry)
 		s.store = availableStore(req)
 		return s, nil
 	}
-	return nil, fault.New(2, strconv.Itoa(len(matches))+" saved sessions match; set FOUNDRY_KEY_ID and --foundry-url to choose one, or run conductor foundry identity list")
+	return nil, fault.New(2, strconv.Itoa(len(matches))+" saved sessions match; set FOUNDRY_KEY_ID and --foundry-url to choose one, or run conductor deployments identity list")
 }
 
 // anonymous sends requests without credentials.
@@ -253,7 +253,7 @@ func usable(entries []Entry, sel selector) []Entry {
 	return matches
 }
 
-// Listing is one row of conductor foundry identity list.
+// Listing is one row of conductor deployments identity list.
 type Listing struct {
 	Identity
 	Selected bool `json:"selected"`
@@ -267,7 +267,7 @@ func (r *Resolver) List(inputs config.Auth) ([]Listing, error) {
 	if err != nil {
 		return nil, err
 	}
-	// A failed resolution selects nothing; conductor foundry identity show explains it.
+	// A failed resolution selects nothing; conductor deployments identity show explains it.
 	selected, _ := r.Resolve(inputs)
 	rows := []Listing{}
 	for _, e := range entries {

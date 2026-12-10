@@ -20,7 +20,7 @@ func (a *app) workspaceListCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use: "list", Short: "List accessible workspaces", Args: cobra.NoArgs,
 		Long:    "List all pages of workspaces accessible to the selected identity, including their names, IDs, states, and destinations. Workspace selectors (--target, --workspace-id, and their environment variables) do not filter this list.",
-		Example: "  conductor foundry workspace list\n  conductor foundry workspace list --json",
+		Example: "  conductor deployments workspace list\n  conductor deployments workspace list --json",
 	}
 	var sortBy string
 	addSortFlag(cmd, foundry.Workspace{}, &sortBy)

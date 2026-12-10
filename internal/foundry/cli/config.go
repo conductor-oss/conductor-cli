@@ -13,7 +13,7 @@ func (a *app) configCommand() *cobra.Command {
 	parent := &cobra.Command{Use: "config", Short: "Manage local CLI configuration", Long: `Manage local display settings. Writes edit the user file or the file selected by
 FOUNDRY_CONFIG. Reads show effective values, including environment and flag overrides.
 
-See conductor-foundry-configuration(7) for supported keys, file paths, and precedence.`, Args: cobra.NoArgs}
+See conductor-deployments-configuration(7) for supported keys, file paths, and precedence.`, Args: cobra.NoArgs}
 	parent.AddCommand(a.configReadCommand(false), a.configReadCommand(true), a.configWriteCommand(false), a.configWriteCommand(true))
 
 	parent.AddCommand(&cobra.Command{Use: "path", Short: "Show the local config file path used for writes", Args: cobra.NoArgs, RunE: a.configPath})

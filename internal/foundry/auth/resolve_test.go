@@ -143,7 +143,7 @@ func TestExpiredSavedCredentialAndAmbiguousSelection(t *testing.T) {
 	}
 	session := mustResolve(t, f.Resolver, config.Auth{FoundryURL: issuer, KeyID: "first"})
 	f.now = f.now.Add(2 * time.Minute)
-	if _, e := session.Token(context.Background()); e == nil || !strings.Contains(e.Error(), "conductor foundry login --token TOKEN") {
+	if _, e := session.Token(context.Background()); e == nil || !strings.Contains(e.Error(), "conductor deployments login --token TOKEN") {
 		t.Fatal("missing replacement instructions")
 	}
 	rows, e := f.List(config.Auth{FoundryURL: issuer, KeyID: "first"})

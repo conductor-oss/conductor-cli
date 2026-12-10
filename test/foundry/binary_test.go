@@ -61,7 +61,7 @@ func runBinaryIn(t *testing.T, binary string, env, args []string, input, directo
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, binary, append([]string{"foundry"}, args...)...)
+	cmd := exec.CommandContext(ctx, binary, append([]string{"deployments"}, args...)...)
 	cmd.Dir = directory
 	cmd.Env = env
 	cmd.Stdin = strings.NewReader(input)
@@ -107,7 +107,7 @@ func TestBrokenPipeBinary(t *testing.T) {
 	defer func() { _ = w.Close() }()
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, binary, "foundry", "--help")
+	cmd := exec.CommandContext(ctx, binary, "deployments", "--help")
 	cmd.Stdout, cmd.Stderr = w, io.Discard
 	if err = cmd.Run(); err != nil {
 		t.Fatalf("closed pipe: %v", err)

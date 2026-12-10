@@ -1,16 +1,16 @@
-% "CONDUCTOR-FOUNDRY-RUNTIME" "7" "2026-11-06" "Conductor CLI" "Conductor Manual"
+% "CONDUCTOR-DEPLOYMENTS-RUNTIME" "7" "2026-11-06" "Conductor CLI" "Conductor Manual"
 
 # NAME
 
-conductor-foundry-runtime \- change sandbox arguments and environment variables
+conductor-deployments-runtime \- change sandbox arguments and environment variables
 
 # DESCRIPTION
 
 These commands are experimental. Supply **--foundry-url URL** or **FOUNDRY_URL**.
 
-**conductor foundry runtime apply** changes runtime overrides for one sandbox selected by
+**conductor deployments runtime apply** changes runtime overrides for one sandbox selected by
 **--name** or **--identifier**. Support depends on the sandbox's runtime provider.
-Use **conductor foundry config** for local CLI preferences.
+Use **conductor deployments config** for local CLI preferences.
 
 Each supplied field replaces its entire customer override collection. Omitted
 fields stay unchanged. Empty collections clear overrides and restore image
@@ -31,11 +31,11 @@ reads stdin. File input cannot be combined with value flags.
 ```
 
 ```sh
-conductor foundry runtime apply --name orders --file runtime.json
-conductor foundry runtime apply --name orders --env LOG_LEVEL=debug --env QUEUE=orders
-conductor foundry runtime apply --name orders --args-json '["--queue","orders"]'
-conductor foundry runtime apply --name orders --clear-env
-conductor foundry runtime apply --name orders --clear-args
+conductor deployments runtime apply --name orders --file runtime.json
+conductor deployments runtime apply --name orders --env LOG_LEVEL=debug --env QUEUE=orders
+conductor deployments runtime apply --name orders --args-json '["--queue","orders"]'
+conductor deployments runtime apply --name orders --clear-env
+conductor deployments runtime apply --name orders --clear-args
 ```
 
 Argument and environment flags can be combined in one request. Each collection
@@ -53,10 +53,10 @@ arguments and environment fields; command output and stored Run history retain t
 The command returns after acceptance by default. **--wait** waits for rollout.
 **--run-timeout** limits monitoring. Failure or cancellation can leave the new
 configuration applied. Interrupting local monitoring does not cancel the remote
-Run. Inspect the returned Run ID with **conductor foundry runs get --run-id ID --json** to
+Run. Inspect the returned Run ID with **conductor deployments runs get --run-id ID --json** to
 see requested, resolved, and applied configuration and rollout status.
 
 # SEE ALSO
 
-**conductor-foundry-runtime-apply(1)**, **conductor-foundry-runs(1)**, **conductor-foundry-configuration(7)**,
+**conductor-deployments-runtime-apply(1)**, **conductor-deployments-runs(1)**, **conductor-deployments-configuration(7)**,
 **conductor-man(1)**

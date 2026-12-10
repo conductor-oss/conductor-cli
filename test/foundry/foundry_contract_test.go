@@ -52,7 +52,7 @@ func (c *contractCLI) runInput(input io.Reader, args ...string) ([]byte, error) 
 	ctx, cancel := context.WithTimeout(context.Background(), 22*time.Minute)
 	defer cancel()
 	// Arguments go directly to the locally built test binary, never through a shell.
-	cmd := exec.CommandContext(ctx, c.binary, append([]string{"foundry", "--json"}, args...)...) //nolint:gosec // G702: test-built executable and literal argv, never shell evaluation.
+	cmd := exec.CommandContext(ctx, c.binary, append([]string{"deployments", "--json"}, args...)...) //nolint:gosec // G702: test-built executable and literal argv, never shell evaluation.
 	cmd.Env = c.env
 	cmd.Stdin = input
 	var stderr bytes.Buffer
@@ -179,7 +179,7 @@ func isNotFound(err error) bool {
 
 func (c *contractCLI) create(name, archive string) core.Created {
 	c.t.Helper()
-	args := []string{"deploy", "--name", name, "--archive", archive, "--wait"}
+	args := []string{"create", "--name", name, "--archive", archive, "--wait"}
 	if mode := os.Getenv("FOUNDRY_INTEG_WORKER_AUTH"); mode != "" {
 		if err := core.ValidateWorkerAuth(mode); err != nil {
 			c.t.Fatal(err)

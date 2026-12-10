@@ -8,35 +8,35 @@ import (
 	"testing"
 )
 
-func TestFoundryHelp(t *testing.T) {
+func TestDeploymentsHelp(t *testing.T) {
 	t.Parallel()
-	for _, args := range [][]string{{"--help"}, {"foundry", "--help"}, {"foundry", "update", "--help"}} {
+	for _, args := range [][]string{{"--help"}, {"deployments", "--help"}, {"deployments", "create", "--help"}, {"deployments", "update", "--help"}} {
 		code, out, stderr := runCLI(t, args...)
-		if code != 0 || !strings.Contains(out, "foundry") {
+		if code != 0 || !strings.Contains(out, "deployments") {
 			t.Fatalf("%v: %d %s %s", args, code, out, stderr)
 		}
 	}
 }
 
-func TestFoundryFeatures(t *testing.T) {
+func TestDeploymentsFeatures(t *testing.T) {
 	t.Parallel()
-	for _, command := range []string{"list-versions", "rollback", "add-tag", "delete-tag", "list-tags", "take-snapshot", "resume-snapshot", "list-snapshots"} {
+	for _, command := range []string{"create", "list-versions", "rollback", "add-tag", "delete-tag", "list-tags", "take-snapshot", "resume-snapshot", "list-snapshots"} {
 		t.Run(command, func(t *testing.T) {
-			code, out, stderr := runCLI(t, "foundry", command, "--help")
-			if code != 0 || !strings.Contains(out, "conductor foundry "+command) {
+			code, out, stderr := runCLI(t, "deployments", command, "--help")
+			if code != 0 || !strings.Contains(out, "conductor deployments "+command) {
 				t.Fatalf("missing command help: %d %s %s", code, out, stderr)
 			}
 		})
 	}
 	for _, tc := range []struct{ command, option string }{
-		{"get", "--version"}, {"deploy", "--tag"}, {"list", "--tag"},
+		{"get", "--version"}, {"create", "--tag"}, {"list", "--tag"},
 	} {
 		t.Run(tc.command+"/"+tc.option, func(t *testing.T) {
-			code, out, stderr := runCLI(t, "foundry", tc.command, "--help")
+			code, out, stderr := runCLI(t, "deployments", tc.command, "--help")
 			if code != 0 || !strings.Contains(out, tc.option) {
 				t.Fatalf("missing option: %d %s %s", code, out, stderr)
 			}
-			code, out, stderr = runCLI(t, "__complete", "foundry", tc.command, tc.option)
+			code, out, stderr = runCLI(t, "__complete", "deployments", tc.command, tc.option)
 			if code != 0 || !strings.Contains(out, tc.option) {
 				t.Fatalf("missing completion: %d %s %s", code, out, stderr)
 			}
@@ -44,7 +44,7 @@ func TestFoundryFeatures(t *testing.T) {
 	}
 }
 
-func TestFoundryCompletion(t *testing.T) {
+func TestDeploymentsCompletion(t *testing.T) {
 	t.Parallel()
 	for _, args := range [][]string{
 		{"__complete", ""}, {"__completeNoDesc", ""},
@@ -53,38 +53,38 @@ func TestFoundryCompletion(t *testing.T) {
 		var stderr bytes.Buffer
 		command.Stderr = &stderr
 		out, err := command.Output()
-		if err != nil || !strings.Contains(string(out), "foundry") {
+		if err != nil || !strings.Contains(string(out), "deployments") {
 			t.Fatalf("%v: %v %s %s", args, err, out, &stderr)
 		}
 	}
 }
 
-func TestFoundryMissingEndpointAndLogging(t *testing.T) {
+func TestDeploymentsMissingEndpointAndLogging(t *testing.T) {
 	t.Parallel()
-	code, out, stderr := runCLI(t, "foundry", "list", "--json")
+	code, out, stderr := runCLI(t, "deployments", "list", "--json")
 	if code != 2 || out != "" || !strings.Contains(stderr, "FOUNDRY_URL") {
 		t.Fatalf("%d %s %s", code, out, stderr)
 	}
 	for _, args := range [][]string{
-		{"-v", "foundry", "config", "list", "--json", "--no-progress"},
-		{"foundry", "config", "list", "-v", "--json", "--no-progress"},
+		{"-v", "deployments", "config", "list", "--json", "--no-progress"},
+		{"deployments", "config", "list", "-v", "--json", "--no-progress"},
 	} {
 		code, out, stderr = runCLI(t, args...)
 		if code != 0 || !strings.Contains(stderr, "DEBUG") || !strings.Contains(out, "display.color") {
 			t.Fatalf("%v: %d %s %s", args, code, out, stderr)
 		}
 	}
-	code, _, stderr = runCLI(t, "foundry", "list", "--log=debug")
+	code, _, stderr = runCLI(t, "deployments", "list", "--log=debug")
 	if code != 2 || !strings.Contains(stderr, "unknown flag") {
 		t.Fatalf("legacy log flag accepted: %d %s", code, stderr)
 	}
 }
 
-func TestFoundryConfigProfiles(t *testing.T) {
+func TestDeploymentsConfigProfiles(t *testing.T) {
 	t.Parallel()
 	for _, profile := range []string{"", "default", "team"} {
 		t.Run(profile, func(t *testing.T) {
-			args := []string{"--profile", profile, "foundry", "config", "set", "display.color", "never"}
+			args := []string{"--profile", profile, "deployments", "config", "set", "display.color", "never"}
 			command := offlineCLI(t, args...)
 			directory := filepath.Join(command.Dir, ".conductor-cli")
 			if err := os.Mkdir(directory, 0700); err != nil {
@@ -115,14 +115,14 @@ func TestFoundryConfigProfiles(t *testing.T) {
 	}
 }
 
-func TestFoundryManuals(t *testing.T) {
+func TestDeploymentsManuals(t *testing.T) {
 	t.Parallel()
 	directory := t.TempDir()
 	command := offlineCLI(t, "man", "--output", directory)
 	if out, err := command.CombinedOutput(); err != nil {
 		t.Fatalf("%v: %s", err, out)
 	}
-	for _, name := range []string{"conductor-foundry", "conductor-foundry-update", "conductor-foundry-list-tags", "conductor-foundry-list-snapshots"} {
+	for _, name := range []string{"conductor-deployments", "conductor-deployments-create", "conductor-deployments-update", "conductor-deployments-list-tags", "conductor-deployments-list-snapshots"} {
 		data, err := os.ReadFile(filepath.Join(directory, "man1", name+".1"))
 		if err != nil || !strings.Contains(strings.ToLower(string(data)), "experimental") {
 			t.Fatalf("%s: %v %s", name, err, data)

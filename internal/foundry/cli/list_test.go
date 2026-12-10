@@ -118,7 +118,7 @@ func TestDeployPreflightEscapesLiteralName(t *testing.T) {
 		_ = json.NewEncoder(w).Encode(map[string]any{"items": []map[string]string{{"id": testutil.DeploymentID, "name": `demo*?\_%`, "kind": "WORKER"}}})
 	}))
 	defer server.Close()
-	code, _, stderr := invoke(t, server.URL, []string{"deploy", "--task-def-names", "conductor_foundry_integration", "--name", `demo*?\_%`, "--archive", "missing.zip"}, "")
+	code, _, stderr := invoke(t, server.URL, []string{"create", "--task-def-names", "conductor_foundry_integration", "--name", `demo*?\_%`, "--archive", "missing.zip"}, "")
 	if code != 4 || !strings.Contains(stderr, "name already exists") {
 		t.Fatalf("exit=%d stderr=%s", code, stderr)
 	}

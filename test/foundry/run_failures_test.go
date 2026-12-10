@@ -24,15 +24,15 @@ func TestRunFailureDetails(t *testing.T) {
 		if err := json.Unmarshal(body, &run); err != nil || run.Error == nil {
 			t.Fatalf("invalid failed Run fixture: %s (%v)", body, err)
 		}
-		for _, operation := range []string{"deploy", "monitor"} {
+		for _, operation := range []string{"create", "monitor"} {
 			for _, format := range []string{"table", "json", "csv"} {
 				t.Run(fixture+"/"+operation+"/"+format, func(t *testing.T) {
 					token := uniqueToken(t)
 					wiremockOverride(t, endpoint, http.MethodGet, foundryurl.Paths().Run(testutil.RunID).EscapedPath(), token,
 						wiremockResponse{Status: http.StatusOK, Headers: map[string]string{"Content-Type": "application/json"}, Body: string(body)})
 					args := []string{"runs", "get", "--run-id", testutil.RunID, "--monitor"}
-					if operation == "deploy" {
-						args = []string{"deploy", "--wait", "--name", "new-demo", "--archive", filepath.Join(testutil.Root(), "fixtures/archive/app.zip"), "--task-def-names", "demo"}
+					if operation == "create" {
+						args = []string{"create", "--wait", "--name", "new-demo", "--archive", filepath.Join(testutil.Root(), "fixtures/archive/app.zip"), "--task-def-names", "demo"}
 					}
 					args = append(args, "--ascii")
 					if format != "table" {

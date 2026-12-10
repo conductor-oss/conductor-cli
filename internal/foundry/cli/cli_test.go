@@ -39,7 +39,7 @@ func TestUnknownCommandSuggestionFormatting(t *testing.T) {
 			t.Fatalf("TTY=%t: exit=%d stdout=%q stderr=%q", tty, code, out.String(), stderr.String())
 		}
 		output := testutil.TableText(t, stderr.String())
-		for _, want := range []string{`unknown command "stopp" for "foundry"`, "Did you mean this?", "stop", "Run foundry --help for usage."} {
+		for _, want := range []string{`unknown command "stopp" for "deployments"`, "Did you mean this?", "stop", "Run deployments --help for usage."} {
 			if !strings.Contains(output, want) {
 				t.Fatalf("missing %q: %s", want, output)
 			}
@@ -130,8 +130,8 @@ func TestEveryCommand(t *testing.T) {
 	cases := [][]string{
 		{"list"}, {"get", "--name", "demo"}, {"status", "--name", "demo"},
 		{"list", "--name", "dem*", "--status", "READY"},
-		{"deploy", "--task-def-names", "conductor_foundry_integration", "--name", "new-demo", "--archive", archive, "--target", "default", "--wait"},
-		{"deploy", "--task-def-names", "conductor_foundry_integration", "--name", "jar-demo", "--archive", jar, "--target", "default"},
+		{"create", "--task-def-names", "conductor_foundry_integration", "--name", "new-demo", "--archive", archive, "--target", "default", "--wait"},
+		{"create", "--task-def-names", "conductor_foundry_integration", "--name", "jar-demo", "--archive", jar, "--target", "default"},
 		{"update", "--name", "demo", "--archive", archive, "--wait"},
 		{"delete", "--name", "demo", "--yes", "--wait"},
 		{"start", "--name", "demo", "--wait"}, {"stop", "--name", "demo"},
@@ -143,7 +143,7 @@ func TestEveryCommand(t *testing.T) {
 		{"get", "--name", "demo", "--version", "2"},
 		{"add-tag", "--name", "demo", "team=sdk"}, {"delete-tag", "--name", "demo", "owner"},
 		{"list-tags", "--name", "demo"}, {"list", "--tag", "team=sdk"},
-		{"deploy", "--task-def-names", "conductor_foundry_integration", "--name", "new-demo", "--archive", archive, "--target", "default", "--tag", "team=sdk"},
+		{"create", "--task-def-names", "conductor_foundry_integration", "--name", "new-demo", "--archive", archive, "--target", "default", "--tag", "team=sdk"},
 		{"artifact", "upload", "--archive", archive},
 		{"artifact", "upload", "--archive", jar},
 	}
@@ -305,14 +305,14 @@ func TestValidationBeforeNetwork(t *testing.T) {
 		{"create"},
 		{"get", "-identifier", "demo"}, {"delete", "--name", "demo"},
 		{"get", "--name", "demo", "--format", "{{"}, {"list", "--csv", "--json"},
-		{"deploy", "--task-def-names", "conductor_foundry_integration", "--name", "-", "--archive", "-"}, {"list", "--color", "bad"}, {"list", "--timezone", "bad"},
+		{"create", "--task-def-names", "conductor_foundry_integration", "--name", "-", "--archive", "-"}, {"list", "--color", "bad"}, {"list", "--timezone", "bad"},
 		{"list", "--ascii=invalid"}, {"get", "--name", ""},
 		{"start", "--name", "demo", "--run-timeout", "0s"}, {"scale", "--name", "demo", "--replicas", "-1"},
 		{"scale", "--name", "demo", "--replicas", "0"},
 		{"scale", "--name", "demo", "--replicas", "2147483648"},
 		{"scale", "--name", "demo"},
-		{"deploy", "--task-def-names", "conductor_foundry_integration", "--name", "demo", "--archive", "missing.zip", "--worker-auth", "invalid"},
-		{"deploy", "--task-def-names", "conductor_foundry_integration", "--name", "demo", "--archive", "missing.zip", "--worker-auth", ""},
+		{"create", "--task-def-names", "conductor_foundry_integration", "--name", "demo", "--archive", "missing.zip", "--worker-auth", "invalid"},
+		{"create", "--task-def-names", "conductor_foundry_integration", "--name", "demo", "--archive", "missing.zip", "--worker-auth", ""},
 		{"--tui"}, {"list", "--status", "INVALID"},
 		{"rollback", "--name", "demo", "--version", "0"},
 	}
@@ -339,7 +339,7 @@ func TestDeployRequiresTaskDefNamesBeforeIO(t *testing.T) {
 		{"--task-def-names", "invoice", "--task-def-names", " "},
 	} {
 		t.Run(strings.Join(flags, " "), func(t *testing.T) {
-			args := append([]string{"deploy", "--name", "demo", "--archive", "missing.zip", "--worker-auth", "managed"}, flags...)
+			args := append([]string{"create", "--name", "demo", "--archive", "missing.zip", "--worker-auth", "managed"}, flags...)
 			code, _, stderr := invoke(t, server.URL, args, "")
 			if code != 2 || !strings.Contains(stderr, "task-def-names") {
 				t.Fatalf("exit=%d stderr=%s", code, stderr)
@@ -369,7 +369,7 @@ func TestDeployTaskDefNamesByWorkerAuth(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			server := testutil.NewServer(t)
-			args := append([]string{"deploy", "--name", "new-demo", "--archive", archive, "--target", "default"}, tc.flags...)
+			args := append([]string{"create", "--name", "new-demo", "--archive", archive, "--target", "default"}, tc.flags...)
 			code, _, stderr := invoke(t, server.URL, args, "")
 			if code != tc.want {
 				t.Fatalf("exit=%d, want=%d: %s", code, tc.want, stderr)
@@ -402,10 +402,10 @@ func TestSandboxCommandRemoved(t *testing.T) {
 		name, _, _ := strings.Cut(line, "\t")
 		completed[name] = true
 	}
-	if completed["sandbox"] {
+	if completed["sandbox"] || completed["deploy"] {
 		t.Fatalf("completion exposed removed command: %s", out)
 	}
-	for _, name := range []string{"deploy", "update", "get", "list", "delete", "start", "stop", "scale", "status", "artifact", "runs", "list-versions", "rollback", "list-tags", "add-tag", "delete-tag", "list-snapshots", "take-snapshot", "resume-snapshot"} {
+	for _, name := range []string{"create", "update", "get", "list", "delete", "start", "stop", "scale", "status", "artifact", "runs", "list-versions", "rollback", "list-tags", "add-tag", "delete-tag", "list-snapshots", "take-snapshot", "resume-snapshot"} {
 		if !completed[name] {
 			t.Errorf("completion omitted %s: %s", name, out)
 		}
@@ -420,7 +420,7 @@ func TestOperationHelp(t *testing.T) {
 				args = append([]string{"artifact"}, args...)
 			}
 			code, out, stderr := invoke(t, "", args, "")
-			if code != 0 || !strings.Contains(out, "foundry "+strings.Join(args[:len(args)-1], " ")+" ") {
+			if code != 0 || !strings.Contains(out, "deployments "+strings.Join(args[:len(args)-1], " ")+" ") {
 				t.Fatalf("missing help: %d %s %s", code, out, stderr)
 			}
 		})
@@ -440,7 +440,7 @@ func TestOperationDiscovery(t *testing.T) {
 		}
 	}
 	for _, tc := range []struct{ command, option string }{
-		{"get", "version"}, {"list", "tag"}, {"deploy", "tag"},
+		{"get", "version"}, {"list", "tag"}, {"create", "tag"},
 	} {
 		for _, args := range [][]string{
 			{tc.command, "--help"},

@@ -16,7 +16,7 @@ func configureFoundryCommand(root *cobra.Command, args []string) (*cobra.Command
 
 func includeFoundryManuals(root *cobra.Command) func() {
 	for _, child := range root.Commands() {
-		if child.Name() == "foundry" {
+		if child.Name() == "deployments" {
 			root.RemoveCommand(child)
 			manual := foundrycli.ManualCommand()
 			manual.GroupID = "development"

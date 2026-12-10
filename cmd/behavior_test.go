@@ -222,7 +222,7 @@ func TestCLIFoundryUserAgent(t *testing.T) {
 		_, _ = w.Write([]byte(`{"items":[]}`))
 	}))
 	t.Cleanup(server.Close)
-	command := cliCommand(t, "foundry", "workspace", "list", "--json")
+	command := cliCommand(t, "deployments", "workspace", "list", "--json")
 	command.Env = append(command.Env, "FOUNDRY_URL="+server.URL, "FOUNDRY_TOKEN=test-token")
 	out, err := command.CombinedOutput()
 	if err != nil || requests.Load() != 1 {

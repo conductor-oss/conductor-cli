@@ -64,7 +64,7 @@ func TestCreateWorkerAuthentication(t *testing.T) {
 			if f.token != "" {
 				env = append(env, "FOUNDRY_TOKEN="+f.token)
 			}
-			args := []string{"--json", "deploy", "--wait", "--name", "worker-auth-test", "--archive", filepath.Join(testutil.Root(), "fixtures/archive/app.zip")}
+			args := []string{"--json", "create", "--wait", "--name", "worker-auth-test", "--archive", filepath.Join(testutil.Root(), "fixtures/archive/app.zip")}
 			if tc.taskNames {
 				args = append(args, "--task-def-names", "invoice,receipt", "--task-def-names", "shipping")
 			}

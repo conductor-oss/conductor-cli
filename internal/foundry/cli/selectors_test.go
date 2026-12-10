@@ -91,11 +91,11 @@ func TestSandboxSelectorUsage(t *testing.T) {
 		{"get", "--name", ""},
 		{"get", "--name", "demo", "--identifier", testutil.DeploymentID},
 		{"get", "--name", "", "--identifier", testutil.DeploymentID},
-		{"deploy", "--task-def-names", "conductor_foundry_integration", "--identifier", testutil.DeploymentID, "--archive", "missing.zip"},
+		{"create", "--task-def-names", "conductor_foundry_integration", "--identifier", testutil.DeploymentID, "--archive", "missing.zip"},
 		{"list", "--identifier", testutil.DeploymentID},
 		{"update", "--identifier", "demo", "--archive", "missing.zip"},
 		{"delete", "--identifier", "demo", "--yes"},
-		{"deploy", "--task-def-names", "conductor_foundry_integration", "--name", "-", "--archive", "-"},
+		{"create", "--task-def-names", "conductor_foundry_integration", "--name", "-", "--archive", "-"},
 	} {
 		t.Run(strings.Join(args, " "), func(t *testing.T) {
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

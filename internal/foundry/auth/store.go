@@ -22,7 +22,7 @@ import (
 const (
 	recordVersion = 2
 	// hashDomain separates session file names from any other use of the inputs.
-	hashDomain    = "conductor-foundry-session-v2\x00"
+	hashDomain    = "conductor-deployments-session-v2\x00"
 	maxRecordSize = 64 << 10
 )
 

@@ -1,15 +1,15 @@
-% "CONDUCTOR-FOUNDRY-CONFIGURATION" "7" "2026-11-30" "Conductor CLI" "Conductor Manual"
+% "CONDUCTOR-DEPLOYMENTS-CONFIGURATION" "7" "2026-11-30" "Conductor CLI" "Conductor Manual"
 
 # NAME
 
-conductor-foundry-configuration \- experimental Foundry configuration
+conductor-deployments-configuration \- experimental Foundry configuration
 
 # DESCRIPTION
 
 Foundry commands are experimental:
 
 ```sh
-conductor foundry --foundry-url https://foundry.example.com list
+conductor deployments --foundry-url https://foundry.example.com list
 ```
 
 The endpoint must be supplied through **--foundry-url** or **FOUNDRY_URL**.
@@ -17,8 +17,8 @@ There is no built-in endpoint. Foundry does not use Conductor's **--server**.
 
 # AUTHENTICATION
 
-Use **conductor foundry login --token KEY**, or set **FOUNDRY_TOKEN**.
-Login verifies access before saving the credential. **conductor foundry sso login**
+Use **conductor deployments login --token KEY**, or set **FOUNDRY_TOKEN**.
+Login verifies access before saving the credential. **conductor deployments sso login**
 uses browser authentication. **identity show** verifies the selected identity;
 **identity list** lists locally saved sessions. **logout** removes a selected
 session; **logout --all** removes all saved Foundry sessions.
@@ -44,7 +44,7 @@ foundry:
     timezone: local
 ```
 
-Use **conductor foundry config set display.color never** to update a preference.
+Use **conductor deployments config set display.color never** to update a preference.
 **config unset**, **config get**, **config list --show-origin**, and **config path**
 inspect or change the selected file. Writes preserve other Conductor settings.
 All configuration and session files use the **.yaml** extension.
@@ -82,5 +82,5 @@ These exit codes apply to Foundry commands.
 
 # SEE ALSO
 
-**conductor-foundry(1)**, **conductor-foundry-login(1)**,
+**conductor-deployments(1)**, **conductor-deployments-login(1)**,
 **conductor-configuration(7)**

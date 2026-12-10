@@ -1,23 +1,23 @@
-% "CONDUCTOR-FOUNDRY-LOGS" "7" "2026-11-06" "Conductor CLI" "Conductor Manual"
+% "CONDUCTOR-DEPLOYMENTS-LOGS" "7" "2026-11-06" "Conductor CLI" "Conductor Manual"
 
 # NAME
 
-conductor-foundry-logs \- read sandbox application logs
+conductor-deployments-logs \- read sandbox application logs
 
 # DESCRIPTION
 
 These commands are experimental. Supply **--foundry-url URL** or **FOUNDRY_URL**.
 
-**conductor foundry logs** prints the retained application logs of one sandbox and exits.
+**conductor deployments logs** prints the retained application logs of one sandbox and exits.
 **--follow** prints retained logs, then keeps reading new records until
 interrupted. **log** is an alias for **logs**. Records from all replicas arrive
 in one stream.
 
 ```sh
-conductor foundry logs --name demo --tail 100
-conductor foundry logs --name demo --tail 0 --follow
-conductor foundry logs --name demo --since 1h --timestamps --timezone utc
-conductor foundry logs --name demo --json
+conductor deployments logs --name demo --tail 100
+conductor deployments logs --name demo --tail 0 --follow
+conductor deployments logs --name demo --since 1h --timestamps --timezone utc
+conductor deployments logs --name demo --json
 ```
 
 # HISTORY
@@ -53,8 +53,8 @@ reconnect. Credential expiry ends the stream; run the command again.
 # EXIT STATUS
 
 Ctrl-C stops a follow with exit status 130. A closed stdout pipe exits
-successfully. See **conductor-foundry-configuration(7)** for other exit statuses.
+successfully. See **conductor-deployments-configuration(7)** for other exit statuses.
 
 # SEE ALSO
 
-**conductor-foundry-logs(1)**, **conductor-foundry-configuration(7)**, **tail(1)**
+**conductor-deployments-logs(1)**, **conductor-deployments-configuration(7)**, **tail(1)**

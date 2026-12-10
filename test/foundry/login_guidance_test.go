@@ -58,7 +58,7 @@ func TestLoginGuidance(t *testing.T) {
 		if got.code != 5 {
 			t.Fatalf("unexpected exit: %+v", got)
 		}
-		requireCLIText(t, got.stderr, "Invalid API key", "FOUNDRY_TOKEN", "conductor foundry login --help")
+		requireCLIText(t, got.stderr, "Invalid API key", "FOUNDRY_TOKEN", "conductor deployments login --help")
 		if strings.Contains(got.stderr, settings["FOUNDRY_TOKEN"]) {
 			t.Fatalf("misleading or sensitive error: %s", got.stderr)
 		}
@@ -83,5 +83,5 @@ func checkLoginGuidance(t *testing.T, got binaryResult, format string) {
 		}
 		guidance = body.Error.Hint
 	}
-	requireCLIText(t, guidance, "No authentication credentials", "FOUNDRY_TOKEN", "FOUNDRY_URL", "conductor foundry login --help")
+	requireCLIText(t, guidance, "No authentication credentials", "FOUNDRY_TOKEN", "FOUNDRY_URL", "conductor deployments login --help")
 }

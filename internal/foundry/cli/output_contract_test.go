@@ -33,8 +33,8 @@ func TestDefaultOutputContract(t *testing.T) {
 		input string
 		exit  int
 	}{
-		{"sandbox-deploy", []string{"deploy", "--task-def-names", "conductor_foundry_integration", "-n", "demo-new", "-a", archive, "-t", "default"}, "", 0},
-		{"sandbox-deploy-wait", []string{"deploy", "--task-def-names", "conductor_foundry_integration", "-n", "demo-new", "-a", archive, "-t", "default", "--wait"}, "", 0},
+		{"sandbox-deploy", []string{"create", "--task-def-names", "conductor_foundry_integration", "-n", "demo-new", "-a", archive, "-t", "default"}, "", 0},
+		{"sandbox-deploy-wait", []string{"create", "--task-def-names", "conductor_foundry_integration", "-n", "demo-new", "-a", archive, "-t", "default", "--wait"}, "", 0},
 		{"artifact-upload", []string{"artifact", "upload", "-a", archive, "--workspace-id", "workspace"}, "", 0},
 		{"sandbox-get", []string{"get", "-n", "demo"}, "", 0},
 		{"sandbox-list", []string{"list"}, "", 0},

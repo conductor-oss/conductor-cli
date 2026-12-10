@@ -35,7 +35,7 @@ func TestLogBinaryIncremental(t *testing.T) {
 			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 			defer cancel()
 			args := append([]string{"logs", "--identifier", testutil.DeploymentID, "-f"}, flags...)
-			cmd := exec.CommandContext(ctx, binary, append([]string{"foundry"}, args...)...)
+			cmd := exec.CommandContext(ctx, binary, append([]string{"deployments"}, args...)...)
 			cmd.Env = binaryEnv(t, server.URL)
 			var stderr bytes.Buffer
 			cmd.Stderr = &stderr
@@ -95,7 +95,7 @@ func TestLogBinaryClosedPipe(t *testing.T) {
 	defer func() { _ = writer.Close() }()
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, binary, "foundry", "logs", "--identifier", testutil.DeploymentID, "-f")
+	cmd := exec.CommandContext(ctx, binary, "deployments", "logs", "--identifier", testutil.DeploymentID, "-f")
 	cmd.Env = binaryEnv(t, server.URL)
 	cmd.Stdout = writer
 	cmd.Stderr = io.Discard

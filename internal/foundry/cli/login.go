@@ -21,9 +21,9 @@ The flag takes precedence over the environment variable.
 Login verifies workspace access with Foundry and saves the credential privately.
 Set FOUNDRY_URL to select the endpoint.
 
-For browser sign-in, use conductor foundry sso login.
-See conductor-foundry-configuration(7) for account selection and credential precedence.`,
-		Example: "  conductor foundry login --token YOUR_API_KEY\n  conductor foundry identity show\n  conductor foundry list",
+For browser sign-in, use conductor deployments sso login.
+See conductor-deployments-configuration(7) for account selection and credential precedence.`,
+		Example: "  conductor deployments login --token YOUR_API_KEY\n  conductor deployments identity show\n  conductor deployments list",
 		Args:    cobra.NoArgs,
 	}
 	cmd.Flags().StringVar(&token, "token", "", "API key to verify and save; overrides FOUNDRY_TOKEN")

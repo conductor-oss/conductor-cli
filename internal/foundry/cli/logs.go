@@ -26,7 +26,7 @@ new records with --follow. --tail and --follow work like tail(1).
 Log records go to stdout; CLI warnings and errors go to stderr. --json emits
 JSONL, one object per record. Delivery is best effort.
 
-See conductor-foundry-logs(7) for history selection, output fields, and limits.`,
+See conductor-deployments-logs(7) for history selection, output fields, and limits.`,
 		Args: cobra.NoArgs,
 	}
 	f := cmd.Flags()

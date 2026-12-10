@@ -154,7 +154,7 @@ func TestDeployWaitPolicy(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			server := testutil.NewServer(t)
-			args := []string{"deploy", "--name", "new-demo", "--archive", filepath.Join(testutil.Root(), "fixtures/archive/app.zip"), "--target", "default", "--json"}
+			args := []string{"create", "--name", "new-demo", "--archive", filepath.Join(testutil.Root(), "fixtures/archive/app.zip"), "--target", "default", "--json"}
 			code, out, stderr := invoke(t, server.URL, append(args, tc.flags...), "")
 			if code != 0 {
 				t.Fatalf("exit=%d stderr=%s", code, stderr)

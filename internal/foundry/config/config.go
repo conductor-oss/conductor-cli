@@ -126,7 +126,7 @@ func ResolveConnection(flags Overrides, env map[string]string) (Connection, erro
 	}
 	if strings.TrimSpace(p.FoundryURL) == "" {
 		err := fault.New(2, "Foundry endpoint is not configured; set --foundry-url or FOUNDRY_URL")
-		err.Hint = "Obtain your Foundry URL from your organization. For connection and authentication setup, run conductor foundry login --help."
+		err.Hint = "Obtain your Foundry URL from your organization. For connection and authentication setup, run conductor deployments login --help."
 		return p, err
 	}
 	_, targetInEnv := env["FOUNDRY_TARGET"]

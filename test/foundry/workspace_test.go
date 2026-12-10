@@ -51,7 +51,7 @@ func TestWorkspaceTargets(t *testing.T) {
 				env = append(env, key+"="+settings[key])
 			}
 			env = append(env, tc.env...)
-			args := append([]string{"--json", "deploy", "--name", "target-test", "--archive", settings["FOUNDRY_INTEG_ARCHIVE"], "--wait"}, tc.args...)
+			args := append([]string{"--json", "create", "--name", "target-test", "--archive", settings["FOUNDRY_INTEG_ARCHIVE"], "--wait"}, tc.args...)
 			got := runBinary(t, binary, env, args)
 			var created core.Created
 			if got.code != 0 || json.Unmarshal([]byte(got.stdout), &created) != nil || created.ID != testutil.DeploymentID {
@@ -123,15 +123,15 @@ func TestWorkspaceSelection(t *testing.T) {
 					}
 					f.stub(request, tc.status, body, "", "", 2)
 					args := []string{"--json", "artifact", "upload", "--archive", archive}
-					if operation == "deploy" {
-						args = []string{"--json", "deploy", "--task-def-names", "conductor_foundry_integration", "--name", "new", "--archive", archive, "--target", "default"}
+					if operation == "create" {
+						args = []string{"--json", "create", "--task-def-names", "conductor_foundry_integration", "--name", "new", "--archive", archive, "--target", "default"}
 					}
 					if tc.explicit != "" {
 						args = append(args, "--workspace-id", tc.explicit)
 					}
 					got := runBinary(t, binary, tokenEnv(t, testutil.AppendPath(t, endpoint, f.prefix), f.token), args)
 					wantExit, message := tc.exit, tc.message
-					if operation == "deploy" && tc.status == 200 {
+					if operation == "create" && tc.status == 200 {
 						wantExit, message = 3, "workspace not found: default"
 					}
 					if got.code != wantExit || !strings.Contains(got.stderr, message) {
@@ -159,5 +159,5 @@ func workspaceOperations(explicit string) []string {
 	if explicit != "" {
 		return []string{"upload"}
 	}
-	return []string{"upload", "deploy"}
+	return []string{"upload", "create"}
 }
