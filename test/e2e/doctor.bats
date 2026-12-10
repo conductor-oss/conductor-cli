@@ -68,7 +68,6 @@ setup_file() {
 # drifted out of date (two Anthropic models return 404 from the provider API).
 # Asserts the desired end state — that doctor does not print known-dead models.
 @test "7. Doctor does not advertise retired model identifiers" {
-    skip "known broken: #103 — doctor hardcodes stale model strings"
     run bash -c "./conductor doctor 2>&1"
     echo "Output: $output"
     [ "$status" -eq 0 ]

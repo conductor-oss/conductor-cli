@@ -44,7 +44,8 @@ type providerWarning struct {
 // data change, not new control flow.
 var aiProviders = []aiProvider{
 	{name: "OpenAI", envVars: []string{"OPENAI_API_KEY"}, models: []string{"openai/gpt-4o", "openai/gpt-4o-mini"}},
-	{name: "Anthropic", envVars: []string{"ANTHROPIC_API_KEY"}, models: []string{"anthropic/claude-sonnet-4-20250514", "anthropic/claude-3-5-sonnet-20241022"}},
+	// Aliases that track the current model, so they do not need a date-stamped bump each release.
+	{name: "Anthropic", envVars: []string{"ANTHROPIC_API_KEY"}, models: []string{"anthropic/claude-sonnet-4-6", "anthropic/claude-haiku-4-5"}},
 	{
 		name:    "Google Gemini",
 		envVars: []string{"GEMINI_API_KEY", "GOOGLE_CLOUD_PROJECT"},
