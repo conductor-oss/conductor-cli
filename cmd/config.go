@@ -214,10 +214,10 @@ func interactiveSaveConfig(profileName string) (string, error) {
 
 	// Load existing config if it exists
 	existingConfig := make(map[string]string)
+	var rawConfig map[string]any
 	var data []byte
 	// #nosec G304 -- The CLI reads a file selected by the local user.
 	if data, err = os.ReadFile(configPath); err == nil {
-		var rawConfig map[string]any
 		if err = yaml.Unmarshal(data, &rawConfig); err == nil {
 			for k, v := range rawConfig {
 				if str, ok := v.(string); ok {
@@ -327,6 +327,9 @@ func interactiveSaveConfig(profileName string) (string, error) {
 
 	// Build config data
 	configData := make(map[string]any)
+	if foundry, ok := rawConfig["foundry"]; ok {
+		configData["foundry"] = foundry
+	}
 	configData["server"] = server
 	configData["server-type"] = serverType
 

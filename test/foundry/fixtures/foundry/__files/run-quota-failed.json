@@ -1,0 +1,41 @@
+{
+  "runId": "0199a013-0001-7000-8000-000000000002",
+  "action": "CREATE_DEPLOYMENT",
+  "subject": {
+    "kind": "DEPLOYMENT",
+    "id": "0199a013-0001-7000-8000-000000000001",
+    "url": "/api/v1/deployments/0199a013-0001-7000-8000-000000000001"
+  },
+  "state": "FAILED",
+  "stages": [
+    {
+      "stageId": "0199a013-0001-7000-8000-000000000003",
+      "action": "VALIDATE_QUOTA",
+      "state": "FAILED",
+      "statusUrl": "/api/v1/runs/0199a013-0001-7000-8000-000000000002/stages/0199a013-0001-7000-8000-000000000003",
+      "createdAt": "2026-11-12T12:00:00Z",
+      "updatedAt": "2026-11-12T12:00:01Z",
+      "completedAt": "2026-11-12T12:00:01Z",
+      "error": {
+        "code": "CPU_QUOTA_EXCEEDED",
+        "category": "QUOTA",
+        "message": "Requested capacity exceeds the CPU quota. Reduce requested capacity or contact your administrator about the quota.",
+        "retryable": false,
+        "correlationId": "0199a013-0001-7000-8000-000000000002",
+        "runId": "0199a013-0001-7000-8000-000000000002"
+      }
+    }
+  ],
+  "cancellationRequested": false,
+  "createdAt": "2026-11-12T12:00:00Z",
+  "updatedAt": "2026-11-12T12:00:01Z",
+  "completedAt": "2026-11-12T12:00:01Z",
+  "error": {
+    "code": "CPU_QUOTA_EXCEEDED",
+    "category": "QUOTA",
+    "message": "Requested capacity exceeds the CPU quota. Reduce requested capacity or contact your administrator about the quota.",
+    "retryable": false,
+    "correlationId": "0199a013-0001-7000-8000-000000000002",
+    "runId": "0199a013-0001-7000-8000-000000000002"
+  }
+}

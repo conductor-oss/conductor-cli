@@ -1,0 +1,12 @@
+{
+  "request": {
+    "method": "PUT",
+    "urlPath": "/storage/upload"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    }
+  }
+}

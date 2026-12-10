@@ -30,6 +30,8 @@ type manualPage struct {
 
 // Commands precede section 7 topics, matching the default lookup order.
 func availableManualPages(root *cobra.Command) ([]manualPage, error) {
+	restore := includeFoundryManuals(root)
+	defer restore()
 	var pages []manualPage
 	var walk func(*cobra.Command)
 	walk = func(command *cobra.Command) {

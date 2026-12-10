@@ -1,0 +1,21 @@
+{
+  "request": {
+    "method": "GET",
+    "urlPath": "/api/v1/deployments/0199a013-0001-7000-8000-000000000001/logs",
+    "queryParameters": {
+      "tail": {
+        "equalTo": "0"
+      },
+      "follow": {
+        "equalTo": "true"
+      }
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/x-ndjson"
+    },
+    "body": "\n{\"type\":\"log\",\"timestamp\":\"2026-10-28T20:00:00.123Z\",\"observedAt\":\"2026-10-28T20:00:00.123456789Z\",\"message\":\"ready on stdout\",\"source\":{\"id\":\"source-a\"}}\n{\"type\":\"log\",\"timestamp\":\"2026-10-28T19:59:59.987Z\",\"message\":\"ready on stderr\",\"source\":{\"id\":\"source-b\"}}\n{\"type\":\"warning\",\"code\":\"LOG_GAP\",\"message\":\"Some records may be missing\"}\n{\"type\":\"error\",\"code\":\"LOG_CREDENTIALS_EXPIRED\",\"message\":\"Credentials expired\"}\n"
+  }
+}

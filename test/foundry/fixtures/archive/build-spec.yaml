@@ -1,0 +1,3 @@
+version: 1
+runtime: jvm
+artifact: app.jar
