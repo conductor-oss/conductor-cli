@@ -6,6 +6,7 @@ const path = require('path');
 
 const REPO = 'conductor-oss/conductor-cli';
 const BINARY_NAME = 'conductor';
+const VERSION = require('./package.json').version;
 
 // Detect platform and architecture
 function getPlatform() {
@@ -85,10 +86,10 @@ async function install() {
     const { os, arch, isWindows } = getPlatform();
     console.log(`Platform: ${os} ${arch}`);
 
-    // Use GitHub's latest release redirect URL to avoid API rate limits
+    // Keep the binary and the manuals shipped in this npm package in sync.
     const binaryName = isWindows ? `${BINARY_NAME}.exe` : BINARY_NAME;
     const downloadName = isWindows ? `${BINARY_NAME}_${os}_${arch}.exe` : `${BINARY_NAME}_${os}_${arch}`;
-    const downloadUrl = `https://github.com/${REPO}/releases/latest/download/${downloadName}`;
+    const downloadUrl = `https://github.com/${REPO}/releases/download/v${VERSION}/${downloadName}`;
 
     console.log(`Downloading from: ${downloadUrl}`);
 

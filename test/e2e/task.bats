@@ -117,7 +117,7 @@ EOF
     [[ "$output" == "RUNNING" ]]
 }
 
-# task signal is Orkes-only (see the note on test 13).
+# Run signal tests against the configured remote server (see test 13).
 # bats test_tags=orkes-only
 @test "9. Signal WAIT task asynchronously" {
     WORKFLOW_ID=$(cat /tmp/task_signal_workflow_id.txt)
@@ -129,7 +129,7 @@ EOF
     echo "$output" | grep -q "Task signal sent asynchronously"
 }
 
-# Depends on test 9 having delivered the signal, so Orkes-only too.
+# Uses the same server selection as test 9, which delivers the signal.
 # bats test_tags=orkes-only
 @test "10. Verify workflow completes after async signal" {
     WORKFLOW_ID=$(cat /tmp/task_signal_workflow_id.txt)
@@ -175,8 +175,7 @@ EOF
     echo "Started workflow UUID: $WORKFLOW_ID"
 }
 
-# task signal / signal-sync are Orkes-only; OSS Conductor rejects them with
-# "signal operations are only available in Orkes Conductor (Enterprise)".
+# task signal / signal-sync require the remote server connection settings.
 # bats test_tags=orkes-only
 @test "13. Signal WAIT task synchronously" {
     WORKFLOW_ID=$(cat /tmp/task_signal_sync_workflow_id.txt)
@@ -190,7 +189,7 @@ EOF
     [[ "$output" == *"\"status\""* ]]
 }
 
-# Depends on test 13 having delivered the signal, so it is Orkes-only too.
+# Uses the same server selection as test 13, which delivers the signal.
 # bats test_tags=orkes-only
 @test "14. Verify workflow completes after sync signal" {
     WORKFLOW_ID=$(cat /tmp/task_signal_sync_workflow_id.txt)

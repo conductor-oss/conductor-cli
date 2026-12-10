@@ -48,7 +48,7 @@ var (
 	workerJsCmd = &cobra.Command{
 		Use:          "js <js_file>",
 		Short:        "Run a JavaScript worker that polls and processes tasks (EXPERIMENTAL)",
-		Long:         "⚠️  EXPERIMENTAL FEATURE - Run a JavaScript worker that continuously polls for tasks of a specific type and executes the provided JavaScript file for each task.",
+		Long:         "Run a JavaScript worker that continuously polls for tasks and executes the provided file in an embedded JavaScript engine. Experimental. See conductor-worker(1) for the result format.",
 		RunE:         runJsWorker,
 		SilenceUsage: true,
 		Example:      "conductor worker js --type my_task worker.js",
@@ -57,63 +57,34 @@ var (
 	workerStdioCmd = &cobra.Command{
 		Use:   "stdio <command> [args...]",
 		Short: "Poll tasks and execute command via stdin/stdout",
-		Long: `CLI polls tasks and executes the command. The task is passed in the standard input and the result is expected in the standard output.
-
-The worker runs in continuous mode, polling for tasks and executing them in
-parallel goroutines.
-
-The task JSON is passed to the command via stdin. The command should read the task
-from stdin and write a result JSON to stdout.
-
-Environment variables set for the worker:
-  TASK_TYPE      - Type of the task
-  TASK_ID        - Task ID
-  WORKFLOW_ID    - Workflow ID
-  EXECUTION_ID   - Workflow execution ID (same as WORKFLOW_ID)
-
-Expected stdout format:
-  {
-    "status": "COMPLETED|FAILED|IN_PROGRESS",
-    "output": {"key": "value"},
-    "logs": ["log line 1", "log line 2"],
-    "reason": "failure reason (optional)"
-  }
-
-Exit codes:
-  0: Task handled successfully (status determines success/failure)
-  non-zero: Failure (task marked as FAILED)`,
+		Long: `Continuously poll tasks and execute a command for each task in parallel.
+The command reads task JSON from stdin and writes result JSON to stdout.
+See conductor-worker(1) for the result format, environment variables, exit codes,
+and worker argument examples.`,
 		RunE:         execWorker,
 		SilenceUsage: true,
-		Example:      "worker stdio --type greet_task python worker.py\nworker stdio --type greet_task python worker.py --count 5\nworker stdio --type greet_task ./worker.sh --verbose",
+		Example:      `  conductor worker stdio --type greet_task -- python worker.py`,
 	}
 
 	workerRemoteCmd = &cobra.Command{
 		Use:   "remote",
 		Short: "Run a worker from the job-runner registry (EXPERIMENTAL, Orkes Conductor only)",
-		Long: `⚠️  EXPERIMENTAL FEATURE - Download and execute a worker from the Orkes Conductor job-runner.
-⚠️  Requires Orkes Conductor. Not available in OSS Conductor.
-
-The worker is downloaded from the configured Conductor server and cached locally for
-subsequent runs. Use --refresh to force re-download from the registry.
-
-Supported worker languages:
-  - NODEJS: JavaScript/Node.js workers (executed using built-in JavaScript engine)
-  - PYTHON: Python workers (executed using python3 interpreter)
-
-The worker runs in continuous mode, polling for tasks and executing them in parallel.`,
+		Long: `Download and run a worker from the job-runner registry (experimental, Orkes
+Conductor only). Workers are cached locally; --refresh downloads them again.
+See conductor-worker(1) for supported languages and polling examples.`,
 		RunE:         runRemoteWorker,
 		SilenceUsage: true,
-		Example:      "conductor worker remote --type greet_task\nconductor worker remote --type greet_task --count 5 --refresh\nconductor worker remote --type greet_task --worker-id worker-1 --domain prod",
+		Example:      `  conductor worker remote --type greet_task`,
 	}
 
 	workerListRemoteCmd = &cobra.Command{
 		Use:   "list-remote",
 		Short: "List available workers in the job-runner registry (EXPERIMENTAL, Orkes Conductor only)",
-		Long: `⚠️  EXPERIMENTAL FEATURE - List all available workers in the Orkes Conductor job-runner registry.
-⚠️  Requires Orkes Conductor. Not available in OSS Conductor.`,
+		Long: `List available workers in the job-runner registry (experimental, Orkes Conductor
+only). See conductor-worker(1) for namespace examples.`,
 		RunE:         listRemoteWorkers,
 		SilenceUsage: true,
-		Example:      "conductor worker list-remote\nconductor worker list-remote --namespace production",
+		Example:      `  conductor worker list-remote`,
 	}
 )
 
@@ -296,7 +267,7 @@ func workerChildEnv() []string {
 
 func listRemoteWorkers(cmd *cobra.Command, args []string) error {
 	if !isEnterpriseServer() {
-		return errors.New("not supported in OSS Conductor")
+		return errors.New("command requires a different server connection type; use --server-type Enterprise or set CONDUCTOR_SERVER_TYPE=Enterprise")
 	}
 
 	namespace, _ := cmd.Flags().GetString("namespace")
@@ -365,7 +336,7 @@ func listRemoteWorkers(cmd *cobra.Command, args []string) error {
 
 func runRemoteWorker(cmd *cobra.Command, args []string) error {
 	if !isEnterpriseServer() {
-		return errors.New("not supported in OSS Conductor")
+		return errors.New("command requires a different server connection type; use --server-type Enterprise or set CONDUCTOR_SERVER_TYPE=Enterprise")
 	}
 
 	taskType, _ := cmd.Flags().GetString("type")

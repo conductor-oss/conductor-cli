@@ -25,6 +25,15 @@ npm install -g @conductor-oss/conductor-cli
 
 This will automatically download and install the appropriate binary for your platform.
 
+With npm 12, allow the package's binary download script explicitly:
+
+```bash
+npm install -g --allow-scripts=@conductor-oss/conductor-cli @conductor-oss/conductor-cli
+```
+
+After installing or upgrading, run `conductor man` to ensure man pages (usage
+manuals) are installed.
+
 ### Quick Install (macOS/Linux)
 
 Install the latest version using curl:
@@ -122,6 +131,23 @@ which conductor        # e.g. /opt/homebrew/bin/conductor
 conductor --version
 ```
 
+### Installing man pages (usage manuals)
+
+Install into a specific directory:
+
+```sh
+conductor man --output ~/.local/share/man
+```
+
+#### View usage manuals
+
+Read a command's manual without installing it:
+
+```sh
+conductor man --view workflow
+conductor man --view 7 authentication
+```
+
 ### Manual Installation
 
 Download the appropriate binary for your platform from the [releases page](https://github.com/conductor-oss/conductor-cli/releases):
@@ -193,6 +219,8 @@ After installing, you'll get tab completion when typing `conductor <TAB>`.
     * [Quick Install (macOS/Linux)](#quick-install--macoslinux-)
     * [Quick Install (Windows)](#quick-install--windows-)
     * [Using Homebrew (macOS/Linux)](#using-homebrew--macoslinux-)
+    * [Installing man pages (usage manuals)](#installing-man-pages-usage-manuals)
+      * [View usage manuals](#view-usage-manuals)
     * [Manual Installation](#manual-installation)
     * [Verify Installation](#verify-installation)
     * [Shell Completion](#shell-completion)
@@ -231,6 +259,7 @@ After installing, you'll get tab completion when typing `conductor <TAB>`.
     * [Authentication Errors](#authentication-errors)
     * [Resource Not Found](#resource-not-found)
     * [Profile Not Found](#profile-not-found)
+  * [Contributing](#contributing)
   * [For AI Assistants & LLMs](#for-ai-assistants--llms)
 <!-- TOC -->
 
@@ -550,12 +579,12 @@ conductor api-gateway route <command> [arguments] [flags]
 
 Manage a local Conductor server for development.
 
-> **Prerequisite:** `conductor server start` downloads and runs a local Conductor server JAR. This requires **Java 21 or higher** in your PATH.
-> - macOS: `brew install openjdk@21 && export JAVA_HOME=$(brew --prefix openjdk@21)`
-> - Ubuntu/Debian: `sudo apt install openjdk-21-jdk`
+> **Prerequisite:** `conductor server start` downloads and runs a local Conductor server JAR. This requires **Java 25 or higher** in your PATH.
+> - macOS: `brew install openjdk@25 && export JAVA_HOME=$(brew --prefix openjdk@25) && export PATH="$JAVA_HOME/bin:$PATH"`
+> - Ubuntu/Debian: Install Temurin 25 using the [Adoptium installation instructions](https://adoptium.net/installation/linux).
 > - Windows: Download from https://adoptium.net/
 >
-> Note: `brew install openjdk@21` installs Java but does not link it to your PATH by default — the `export JAVA_HOME` step above is required on macOS.
+> Note: `brew install openjdk@25` installs Java but does not link it to your PATH by default — the exports above make it available to the CLI.
 
 ```
 conductor server <command> [flags]
@@ -653,14 +682,14 @@ The CLI connects to your Conductor server and can optionally persist configurati
 
 The CLI supports two types of Conductor servers:
 
-- **Enterprise (Conductor Conductor)** (default): Requires server URL and authentication credentials
-- **OSS Conductor**: Open-source Conductor - requires only server URL, no authentication
+- **Enterprise**: Orkes Conductor
+- **OSS** (default): Open-source Conductor
 
-Use the `--server-type` flag to specify your server type (defaults to `Enterprise`):
+Use the `--server-type` flag to specify your server type (defaults to `OSS`):
 
 ```bash
-# Enterprise/Conductor Conductor (default)
-conductor --server https://developer.conductorcloud.com --auth-token your-token workflow list
+# Orkes Conductor
+conductor --server https://developer.orkescloud.com --server-type Enterprise --auth-token your-token workflow list
 
 # OSS Conductor
 conductor --server http://localhost:8080/api --server-type OSS workflow list
@@ -920,31 +949,32 @@ Any non-null value in the NO_COLOR variable will disable colored output.
 Configuration files use YAML format and are stored in `~/.conductor-cli/`:
 
 ```yaml
-# Example config.yaml for Enterprise with auth token (default)
+# Example config.yaml for Orkes Conductor with auth token
 server: https://developer.conductorcloud.com/api
+server-type: Enterprise
 auth-token: your-auth-token
 verbose: false
 ```
 
 ```yaml
-# Example config.yaml for Enterprise with API key + secret
+# Example config.yaml for Orkes Conductor with API key + secret
 server: https://developer.conductorcloud.com/api
+server-type: Enterprise
 auth-key: your-api-key
 auth-secret: your-api-secret
 verbose: false
 ```
 
 ```yaml
-# Example config.yaml for OSS Conductor (no authentication)
+# Example config.yaml for OSS Conductor
 server: http://localhost:8080/api
 server-type: OSS
 verbose: false
 ```
 
 **Notes:**
-- `server-type` defaults to `Enterprise` if not specified
-- Enterprise requires one authentication method (`auth-token` OR `auth-key`+`auth-secret`)
-- OSS Conductor doesn't require `auth-token`, `auth-key`, or `auth-secret`
+- `server-type` defaults to `OSS` if not specified
+- For authentication setup and credential management, see `conductor man --view 7 authentication`.
 
 You can also specify a custom config file location:
 
@@ -1086,6 +1116,13 @@ Error: Profile 'prod' doesn't exist (expected file: ~/.conductor-cli/config-prod
 
 ---
 
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for development tool installation, code
+structure, build and test commands, and manual generation.
+
 ## For AI Assistants & LLMs
 
-For a concise, LLM-optimized reference with command tables, exit codes, and canonical examples, see **[CLAUDE.md](./CLAUDE.md)**.
+Read [AGENTS.md](AGENTS.md) for agent instructions and documentation links.
+[CLAUDE.md](CLAUDE.md) points to the same file. Contributor guidance is maintained
+in [CONTRIBUTING.md](CONTRIBUTING.md).

@@ -34,9 +34,7 @@ import (
 )
 
 const (
-	// OSS Conductor server download URL template
-	// Version is substituted: "latest" or specific version like "3.32.0". The bucket
-	// carries a subset of the server repo's tags, so not every tag resolves here.
+	// Substitute "latest" or a published server JAR version.
 	ossJarURLTemplate = "https://conductor-server.s3.us-east-2.amazonaws.com/conductor-server-%s.jar"
 
 	jarFileName = "conductor-server.jar"
@@ -44,7 +42,7 @@ const (
 	logFileName = "conductor.log"
 
 	// Minimum required Java version
-	minJavaVersion = 21
+	minJavaVersion = 25
 
 	// Default server port
 	defaultPort = 8080
@@ -72,32 +70,10 @@ var (
 	serverStartCmd = &cobra.Command{
 		Use:   "start",
 		Short: "Start a local Conductor server",
-		Long: `Start a local Conductor server for development and testing.
-
-The server runs as a background process and listens on port 8080 by default.
-The server JAR file is downloaded automatically on first run.
-
-Server Types:
-  --oss     Use the open-source Conductor server (default)
-  --orkes   Use the Orkes Conductor server (coming soon)
-
-Requirements:
-  - Java 21 or higher must be installed and available in PATH
-
-The server files are stored in ~/.conductor-cli/server/
-
-Examples:
-  # Start OSS Conductor server (default)
-  conductor server start
-
-  # Start with specific version
-  conductor server start --version 3.32.0
-
-  # Start on a different port
-  conductor server start --port 9090
-
-  # Run in foreground mode
-  conductor server start --foreground`,
+		Long: `Start a local Conductor server in the background on port 8080. Use Java 25
+or higher in PATH. Downloads the server JAR on first use.
+See conductor-server(7) for version selection, storage, and foreground examples.`,
+		Example:      `  conductor server start`,
 		RunE:         startServer,
 		SilenceUsage: true,
 	}
@@ -129,19 +105,9 @@ Examples:
 	serverUpdateCmd = &cobra.Command{
 		Use:   "update",
 		Short: "Update the local Conductor server to the latest version",
-		Long: `Re-download the Conductor server JAR to get the latest version.
-
-Since the 'latest' tag is a floating reference that gets updated periodically,
-this command forces a fresh download to ensure you have the newest version.
-
-The server must be stopped before updating.
-
-Examples:
-  # Update to the latest version
-  conductor server update
-
-  # Update a specific version
-  conductor server update --version 3.32.0`,
+		Long: `Download a fresh server JAR. Stop the server first.
+See conductor-server(7) for version selection and update examples.`,
+		Example:      `  conductor server update`,
 		RunE:         updateServer,
 		SilenceUsage: true,
 	}
@@ -349,7 +315,7 @@ func checkJavaVersion() (int, error) {
 	cmd := exec.CommandContext(ctx, "java", "-version")
 	output, err := cmd.CombinedOutput()
 	if err != nil {
-		return 0, errors.New("java is not installed or not in PATH.\n\nPlease install Java 21 or higher:\n  - macOS: brew install openjdk@21\n  - Ubuntu/Debian: sudo apt install openjdk-21-jdk\n  - Windows: Download from https://adoptium.net/\n\nAfter installation, ensure 'java' is in your PATH")
+		return 0, errors.New("java is not installed or not in PATH.\n\nPlease install Java 25 or higher:\n  - macOS: brew install openjdk@25\n  - Ubuntu/Debian: Install Temurin 25 from https://adoptium.net/\n  - Windows: Download from https://adoptium.net/\n\nAfter installation, ensure 'java' is in your PATH")
 	}
 
 	// Parse Java version from output
@@ -593,7 +559,7 @@ func startServer(cmd *cobra.Command, args []string) error {
 	}
 
 	if javaVersion < minJavaVersion {
-		return fmt.Errorf("java %d is installed, but Java %d or higher is required.\n\nPlease upgrade your Java installation:\n  - macOS: brew install openjdk@21\n  - Ubuntu/Debian: sudo apt install openjdk-21-jdk\n  - Windows: Download from https://adoptium.net/\n\nIf you already have Java 21+ installed but it is not in PATH (common on macOS after Homebrew install):\n  export JAVA_HOME=$(brew --prefix openjdk@21)\n  export PATH=\"$JAVA_HOME/bin:$PATH\"", javaVersion, minJavaVersion)
+		return fmt.Errorf("java %d is installed, but Java %d or higher is required.\n\nPlease upgrade your Java installation:\n  - macOS: brew install openjdk@25\n  - Ubuntu/Debian: Install Temurin 25 from https://adoptium.net/\n  - Windows: Download from https://adoptium.net/\n\nIf you already have Java 25+ installed but it is not in PATH (common on macOS after Homebrew install):\n  export JAVA_HOME=$(brew --prefix openjdk@25)\n  export PATH=\"$JAVA_HOME/bin:$PATH\"", javaVersion, minJavaVersion)
 	}
 
 	fmt.Printf("Java %d detected\n", javaVersion)
@@ -648,14 +614,9 @@ func startServer(cmd *cobra.Command, args []string) error {
 	// regardless of the downloaded jar's baked default; agentspan.embedded resolves from it.
 	javaArgs = append(javaArgs, localServerArgs()...)
 
-	serverTypeDisplay := "OSS"
-	if serverType == serverTypeOrkes {
-		serverTypeDisplay = "Orkes"
-	}
-
 	if foreground {
 		// Run in foreground
-		fmt.Printf("Starting %s Conductor server (version: %s) on port %d (foreground mode)...\n", serverTypeDisplay, version, port)
+		fmt.Printf("Starting Conductor server (version: %s) on port %d (foreground mode)...\n", version, port)
 		fmt.Println("Press Ctrl+C to stop")
 		fmt.Println()
 
@@ -669,7 +630,7 @@ func startServer(cmd *cobra.Command, args []string) error {
 	}
 
 	// Run in background
-	fmt.Printf("Starting %s Conductor server (version: %s) on port %d...\n", serverTypeDisplay, version, port)
+	fmt.Printf("Starting Conductor server (version: %s) on port %d...\n", version, port)
 
 	// Ensure server directory exists for log file
 	serverDir, _ := getServerDir()
@@ -937,7 +898,7 @@ func saveServerPort(port int) {
 	_ = state.save()
 }
 
-// startLocalServer starts a local OSS Conductor server in background mode on the given port.
+// startLocalServer starts a local Conductor server in background mode on the given port.
 // This is a reusable version of the start logic for auto-detection flows.
 //
 //nolint:gocyclo // Download, background process ownership, and readiness need a separate refactor.
@@ -956,7 +917,7 @@ func startLocalServer(port int) error {
 	}
 
 	if javaVersion < minJavaVersion {
-		return fmt.Errorf("java %d is installed, but Java %d or higher is required.\n\nPlease upgrade your Java installation:\n  - macOS: brew install openjdk@21\n  - Ubuntu/Debian: sudo apt install openjdk-21-jdk\n  - Windows: Download from https://adoptium.net/\n\nIf you already have Java 21+ installed but it is not in PATH (common on macOS after Homebrew install):\n  export JAVA_HOME=$(brew --prefix openjdk@21)\n  export PATH=\"$JAVA_HOME/bin:$PATH\"", javaVersion, minJavaVersion)
+		return fmt.Errorf("java %d is installed, but Java %d or higher is required.\n\nPlease upgrade your Java installation:\n  - macOS: brew install openjdk@25\n  - Ubuntu/Debian: Install Temurin 25 from https://adoptium.net/\n  - Windows: Download from https://adoptium.net/\n\nIf you already have Java 25+ installed but it is not in PATH (common on macOS after Homebrew install):\n  export JAVA_HOME=$(brew --prefix openjdk@25)\n  export PATH=\"$JAVA_HOME/bin:$PATH\"", javaVersion, minJavaVersion)
 	}
 
 	fmt.Printf("Java %d detected\n", javaVersion)
@@ -1005,7 +966,7 @@ func startLocalServer(port int) error {
 	// Enable AI integration + embedded AgentSpan by default (see startServer for rationale).
 	javaArgs = append(javaArgs, localServerArgs()...)
 
-	fmt.Printf("Starting OSS Conductor server (version: %s) on port %d...\n", version, port)
+	fmt.Printf("Starting Conductor server (version: %s) on port %d...\n", version, port)
 
 	// Ensure server directory exists for log file
 	serverDir, _ := getServerDir()
@@ -1068,7 +1029,7 @@ func init() {
 	serverStartCmd.Flags().Int("port", defaultPort, "Port to run the server on")
 	serverStartCmd.Flags().BoolP("foreground", "f", false, "Run server in foreground (don't daemonize)")
 	serverStartCmd.Flags().String("version", "latest", "Server version to download and run (e.g., 'latest', '3.32.0')")
-	serverStartCmd.Flags().Bool("oss", false, "Use open-source Conductor server (default)")
+	serverStartCmd.Flags().Bool("oss", false, "Use the default local Conductor server")
 	serverStartCmd.Flags().Bool("orkes", false, "Use Orkes Conductor server (coming soon)")
 	serverStartCmd.MarkFlagsMutuallyExclusive("oss", "orkes")
 
@@ -1078,7 +1039,7 @@ func init() {
 
 	// Update command flags
 	serverUpdateCmd.Flags().String("version", "latest", "Server version to update (e.g., 'latest', '3.32.0')")
-	serverUpdateCmd.Flags().Bool("oss", false, "Use open-source Conductor server (default)")
+	serverUpdateCmd.Flags().Bool("oss", false, "Use the default local Conductor server")
 	serverUpdateCmd.Flags().Bool("orkes", false, "Use Orkes Conductor server (coming soon)")
 	serverUpdateCmd.MarkFlagsMutuallyExclusive("oss", "orkes")
 

@@ -63,7 +63,7 @@ func TestIntegrationCommandsRequireEnterprise(t *testing.T) {
 	}
 	for _, command := range group.Commands() {
 		t.Run(command.Name(), func(t *testing.T) {
-			if err := command.RunE(command, nil); err == nil || err.Error() != "connected apps are not supported in OSS Conductor. If this profile points to Orkes Conductor, use --server-type Enterprise or set CONDUCTOR_SERVER_TYPE=Enterprise" {
+			if err := command.RunE(command, nil); err == nil || err.Error() != "connected apps require --server-type Enterprise or CONDUCTOR_SERVER_TYPE=Enterprise" {
 				t.Fatalf("expected Enterprise guard, got %v", err)
 			}
 		})

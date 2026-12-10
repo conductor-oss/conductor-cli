@@ -50,7 +50,7 @@ var (
 		Short:        "Get Schedule Details",
 		RunE:         getSchedule,
 		SilenceUsage: true,
-		Example:      "get [schedule_name] [schedule_name] ...",
+		Example:      "conductor schedule get [schedule_name] [schedule_name] ...",
 	}
 
 	deleteSchedulerCmd = &cobra.Command{
@@ -58,64 +58,51 @@ var (
 		Short:        "Delete schedule",
 		RunE:         deleteSchedule,
 		SilenceUsage: true,
-		Example:      "delete [schedule_name] [schedule_name] ...",
+		Example:      "conductor schedule delete [schedule_name] [schedule_name] ...",
 	}
 	pauseSchedulerCmd = &cobra.Command{
 		Use:          "pause",
 		Short:        "Pause Schedule",
 		RunE:         pauseSchedule,
 		SilenceUsage: true,
-		Example:      "pause [schedule_name] [schedule_name] ...",
+		Example:      "conductor schedule pause [schedule_name] [schedule_name] ...",
 	}
 	resumeSchedulerCmd = &cobra.Command{
 		Use:          "resume",
 		Short:        "Resume Schedule",
 		RunE:         resumeSchedule,
 		SilenceUsage: true,
-		Example:      "resume [schedule_name] [schedule_name] ...",
+		Example:      "conductor schedule resume [schedule_name] [schedule_name] ...",
 	}
 
 	searchSchedulerCmd = &cobra.Command{
 		Use:          "search",
 		Short:        "Search for executions of the schedules",
 		RunE:         searchScheduledExecutions,
-		Example:      "search -w workflow_name -s status -c count",
+		Example:      "conductor schedule search -w workflow_name -s status -c count",
 		SilenceUsage: true,
 	}
 
 	createSchedulerCmd = &cobra.Command{
-		Use:          "create",
-		Short:        "Create a new schedule",
-		Long:         "Create a schedule from a JSON file, stdin, or using flags",
+		Use:   "create",
+		Short: "Create a new schedule",
+		Long: `Create a schedule from a JSON file, stdin, or flags.
+See conductor-schedules(7) for input and paused schedule examples.`,
 		RunE:         createSchedule,
 		SilenceUsage: true,
-		Example: `  # Create from JSON file
-  conductor schedule create schedule.json
-
-  # Create using flags
-  conductor schedule create -n my_schedule -c "0 0 * ? * *" -w hello_world
-
-  # With input
-  conductor schedule create -n daily_task -c "0 0 * ? * *" -w my_workflow -i '{"key":"value"}'
-
-  # Create paused schedule
-  conductor schedule create -n my_schedule -c "0 0 * ? * *" -w hello_world -p`,
+		Example: `  conductor schedule create schedule.json
+  conductor schedule create -n my_schedule -c "0 0 * ? * *" -w hello_world`,
 	}
 
 	updateSchedulerCmd = &cobra.Command{
-		Use:          "update",
-		Short:        "Update existing schedule",
-		Long:         "Update a schedule from a JSON file, stdin, or using flags",
+		Use:   "update",
+		Short: "Update existing schedule",
+		Long: `Update a schedule from a JSON file, stdin, or flags.
+See conductor-schedules(7) for input and paused schedule examples.`,
 		RunE:         updateSchedule,
 		SilenceUsage: true,
-		Example: `  # Update from JSON file
-  conductor schedule update schedule.json
-
-  # Update using flags
-  conductor schedule update -n my_schedule -c "0 0 12 ? * *" -w hello_world
-
-  # Update with new input
-  conductor schedule update -n my_schedule -c "0 0 * ? * *" -w my_workflow -i '{"updated":"data"}'`,
+		Example: `  conductor schedule update schedule.json
+  conductor schedule update -n my_schedule -c "0 0 * ? * *" -w hello_world`,
 	}
 )
 
@@ -402,9 +389,7 @@ func createOrUpdateSchedule(update bool, cmd *cobra.Command, args []string) erro
 			return fmt.Errorf("failed to parse schedule JSON: %w", err)
 		}
 	}
-	// Check if a schedule with this name already exists. OSS Conductor returns
-	// 200 with an empty body when the schedule does not exist; Orkes returns 404.
-	// Treat both as "does not exist".
+	// Treat a 404 or an empty result as a missing schedule.
 	var exists bool
 	//nolint:bodyclose // The Conductor SDK consumes and closes the response body.
 	existing, _, err := schedulerClient.GetSchedule(context.Background(), request.Name)
@@ -471,16 +456,13 @@ func init() {
 	)
 }
 
-// parseSchedulerAPIError wraps parseAPIError and adds a hint when the server
-// returns 404 for a scheduler endpoint — that typically means the scheduler
-// module is not enabled on the target server (some custom OSS builds omit it).
+// parseSchedulerAPIError adds a scheduler availability hint to 404 errors.
 func parseSchedulerAPIError(err error, defaultMsg string) error {
 	var swaggerErr client.GenericSwaggerError
 	if errors.As(err, &swaggerErr) && swaggerErr.StatusCode() == 404 {
 		return fmt.Errorf("%s: scheduler API returned 404.\n"+
 			"Hint: schedules require the scheduler module on the Conductor server. "+
-			"The default OSS jar (conductor-oss/conductor) and Orkes Conductor both ship it; "+
-			"custom OSS builds may not. Verify with: curl %s/scheduler/schedules", defaultMsg, configuredServerURL)
+			"Verify with: curl %s/scheduler/schedules", defaultMsg, configuredServerURL)
 	}
 	return parseAPIError(err, defaultMsg)
 }

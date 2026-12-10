@@ -6,7 +6,7 @@
 
 # Read-after-write rule for these tests:
 #
-# Enterprise serves `GET /api/secrets/{key}` (`secret get`) from a per-pod in-memory
+# The server serves `GET /api/secrets/{key}` (`secret get`) from a per-pod in-memory
 # cache with a 60s TTL. A PUT or DELETE invalidates the cache only on the pod that
 # handled it, so on a multi-pod server a read that lands on another pod can return a
 # value that was overwritten or deleted up to 60s earlier. The server does this on

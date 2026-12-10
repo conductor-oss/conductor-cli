@@ -4,7 +4,7 @@
 # Tests runtime detection, server reporting, and AI provider detection.
 #
 # doctor is read-only and venue-agnostic: it reports configuration rather than
-# calling server APIs, so it runs against OSS and Enterprise alike.
+# calling server APIs, so it runs with any server connection settings.
 
 # bats file_tags=tier:pr
 

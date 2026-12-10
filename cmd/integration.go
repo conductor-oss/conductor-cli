@@ -128,11 +128,11 @@ func newIntegrationCommand() *cobra.Command {
 	ops.Flags().String("type", "", "Discover by provider type")
 	ops.Flags().String("name", "", "Inspect an exact operation name")
 	create := add("create [json_payload]", "Create a saved connection from JSON, --file, stdin, or interactively", cobra.MaximumNArgs(1), createConnection)
-	create.Long = `Create a saved connection from a JSON argument, --file, or stdin. Supply the connection name and provider type. If category is omitted or empty, the CLI uses the registered provider category. Run conductor integration type-config <type> for provider-specific configuration fields.
-
-Use $.env.VAR as the entire string value of a configuration field to read it from the CLI environment. Other fields, including description, remain literal.
-
-Interactive mode (--interactive, or no JSON and no --file in a terminal) asks for the provider type, the connection name and each configuration field the provider declares. Secret fields are read with a hidden prompt and are never accepted with --set. For AI model providers it then offers the models the key can use. Prompts go to stderr; stdout gets the same JSON result as the other modes.`
+	create.Long = `Create a saved connection from JSON, --file, or stdin. Use --interactive to
+answer prompts; a bare create in a terminal also prompts. JSON configuration
+fields can read environment values with $.env.VAR. Interactive secret fields
+use hidden prompts. See conductor-integration(1) for provider fields, model
+selection, and input modes.`
 	create.Example = `  conductor integration create '{"name":"payments-test","type":"stripe","category":"MCP","enabled":true,"description":"Test payments","configuration":{"api_key":"$.env.STRIPE_TEST_KEY"}}'
   conductor integration create --file connection.json
   conductor integration create --interactive
@@ -417,7 +417,7 @@ func (saved *savedConnection) applyPatch(patch map[string]json.RawMessage) error
 func newIntegrationSubcommand(use, help string, args cobra.PositionalArgs, run func(*cobra.Command, []string) (any, error)) *cobra.Command {
 	c := &cobra.Command{Use: use, Short: help, Args: args, SilenceUsage: true, RunE: func(c *cobra.Command, a []string) error {
 		if !isEnterpriseServer() {
-			return errors.New("connected apps are not supported in OSS Conductor. If this profile points to Orkes Conductor, use --server-type Enterprise or set CONDUCTOR_SERVER_TYPE=Enterprise")
+			return errors.New("connected apps require --server-type Enterprise or CONDUCTOR_SERVER_TYPE=Enterprise")
 		}
 		v, err := run(c, a)
 		if err != nil {

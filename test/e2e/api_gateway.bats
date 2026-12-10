@@ -16,12 +16,12 @@ setup() {
         exit 1
     fi
 
-    # API Gateway is an opt-in Orkes capability, not present on every Enterprise
-    # deployment. Where the endpoints are absent the server answers 404 with
+    # API Gateway must be enabled on the server. Where the endpoints are absent,
+    # the server answers 404 with
     # "No static resource api/gateway/...", which is a deployment fact rather than a
     # CLI defect — so skip loudly instead of reporting 18 spurious failures.
     if ./conductor api-gateway service list 2>&1 |
-        grep -qE 'No static resource api/gateway|API Gateway management is only available'; then
+        grep -qE 'No static resource api/gateway|API Gateway management requires --server-type'; then
         skip "server does not have API Gateway enabled"
     fi
 

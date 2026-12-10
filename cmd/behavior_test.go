@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -27,7 +28,22 @@ func TestCLIProcess(t *testing.T) {
 		t.Fatal("missing CLI argument separator")
 	}
 	os.Args = append([]string{"conductor"}, os.Args[separator+1:]...)
+	if os.Getenv("CONDUCTOR_TEST_OFFLINE") == "1" {
+		http.DefaultTransport = offlineTransport{}
+		Version = "v0.0.1"
+	}
 	Execute(context.Background())
+	if os.Getenv("CONDUCTOR_TEST_CHECK_MAN_COMMAND") == "1" {
+		count := 0
+		for _, command := range rootCmd.Commands() {
+			if command.Name() == "man" {
+				count++
+			}
+		}
+		if count != 1 {
+			t.Fatalf("expected one man command after Execute, got %d", count)
+		}
+	}
 	os.Exit(0)
 }
 
@@ -69,10 +85,20 @@ func runCLI(t *testing.T, args ...string) (int, string, string) {
 	return command.ProcessState.ExitCode(), out.String(), stderr.String()
 }
 
+func TestCLIVersionIncludesBuildMetadata(t *testing.T) {
+	t.Parallel()
+	code, out, stderr := runCLI(t, "--version")
+	want := fmt.Sprintf("conductor version %s (commit: %s, built: %s)\n", Version, Commit, Date)
+	if code != 0 || stderr != "" || out != want {
+		t.Fatalf("exit=%d stdout=%q stderr=%q; want stdout=%q", code, out, stderr, want)
+	}
+}
+
 func TestCLIHelpWithoutConfiguration(t *testing.T) {
 	t.Parallel()
 	for _, args := range [][]string{
 		{"--help"}, {"workflow", "--help"}, {"worker", "stdio", "--help"}, {"config", "save", "--help"},
+		{"auth", "create-api-key", "--help"}, {"integration", "create", "--help"},
 	} {
 		t.Run(strings.Join(args, " "), func(t *testing.T) {
 			t.Parallel()
@@ -84,6 +110,23 @@ func TestCLIHelpWithoutConfiguration(t *testing.T) {
 				t.Fatalf("redirected help contains terminal controls: %q", out)
 			}
 		})
+	}
+}
+
+func TestCLIAuthFailureWithNewProfile(t *testing.T) {
+	t.Parallel()
+	command := cliCommand(t, "auth", "create-api-key", "--profile", "new-profile", "--name", "!")
+	command.Env = append(command.Env, "CONDUCTOR_AUTH_TOKEN=invalid-token")
+	var stdout, stderr bytes.Buffer
+	command.Stdout, command.Stderr = &stdout, &stderr
+	err := command.Run()
+	var exit *exec.ExitError
+	if !errors.As(err, &exit) || exit.ExitCode() != 1 || stdout.Len() != 0 {
+		t.Fatalf("exit=%v stdout=%q stderr=%q", err, &stdout, &stderr)
+	}
+	want := "Error: create-api-key failed (invalid_name): invalid --name \"!\": use 1-64 letters, digits, spaces, _ . or -, starting with a letter or digit\n"
+	if stderr.String() != want {
+		t.Fatalf("stderr=%q; want %q", &stderr, want)
 	}
 }
 

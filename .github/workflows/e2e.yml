@@ -252,7 +252,7 @@ jobs:
       uses: actions/setup-java@v4
       with:
         distribution: temurin
-        java-version: '21'
+        java-version: '25'
 
     - name: Build CLI
       run: |
@@ -405,7 +405,7 @@ jobs:
       uses: actions/setup-java@v4
       with:
         distribution: temurin
-        java-version: '21'
+        java-version: '25'
 
     - name: Set up Python
       uses: actions/setup-python@v5

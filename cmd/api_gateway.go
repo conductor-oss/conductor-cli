@@ -30,14 +30,14 @@ import (
 )
 
 const (
-	errAPIGatewayEnterpriseOnly = "API Gateway management is only available in Enterprise. Not supported in OSS Conductor"
+	errAPIGatewayEnterpriseOnly = "API Gateway management requires --server-type Enterprise or CONDUCTOR_SERVER_TYPE=Enterprise"
 )
 
 var (
 	apiGatewayCmd = &cobra.Command{
 		Use:     "api-gateway",
 		Short:   "API Gateway management commands (Orkes Conductor only)",
-		Long:    "Manage API Gateway services, routes, and authentication configurations.\n\n⚠️  Requires Orkes Conductor. These commands are not available in OSS Conductor.",
+		Long:    "Manage API Gateway services, routes, and authentication configurations.\n\nRequires Orkes Conductor with the API Gateway service enabled.",
 		GroupID: "conductor",
 	}
 

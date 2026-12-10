@@ -218,7 +218,7 @@ NO_CONFIG_ENV="env -u CONDUCTOR_SERVER_URL -u CONDUCTOR_SERVER_TYPE -u CONDUCTOR
     printf 'server: http://from-file:8080/api\nauth-token: tok-from-file\nserver-type: OSS\n' \
         > "$home/.conductor-cli/config.yaml"
 
-    # Clear the auth variables: the Enterprise runner exports real ones, and a
+    # Clear the auth variables: the remote server runner exports real ones, and a
     # "****" sourced from the environment says nothing about the file.
     run bash -c "env -u CONDUCTOR_AUTH_KEY -u CONDUCTOR_AUTH_SECRET -u CONDUCTOR_AUTH_TOKEN \
         HOME='$home' CONDUCTOR_SERVER_URL=http://from-env:9999/api ./conductor config show 2>&1"

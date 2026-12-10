@@ -21,6 +21,10 @@ tasks:
     desc: Install the Conductor CLI from source
     cmds: ['go install -ldflags {{.BUILD_LDFLAGS | shellQuote}} .']
 
+  man:generate:
+    desc: Generate manual pages in man/ for packaging
+    cmds: ['go run . man --output ./man']
+
   fmt:
     desc: Format Go source
     cmds: [golangci-lint fmt]

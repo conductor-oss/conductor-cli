@@ -9,13 +9,12 @@ resources those servers hold.
 ### Server
 
 **OSS Conductor**:
-The open-source Conductor distribution. Accepts anonymous requests and does not
-implement the commercial resource APIs.
+The open-source Conductor distribution. Does not implement the commercial
+resource APIs.
 _Avoid_: community edition, open Conductor, vanilla Conductor
 
 **Orkes Conductor**:
-The commercial Conductor distribution. Requires authentication and serves
-resources absent from OSS Conductor.
+The commercial Conductor distribution. Serves resources absent from OSS Conductor.
 _Avoid_: Enterprise Conductor (except as the literal `Enterprise` server-type
 value), Orkes Cloud, hosted Conductor
 
