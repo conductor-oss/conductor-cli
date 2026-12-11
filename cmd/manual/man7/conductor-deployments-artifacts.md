@@ -8,6 +8,9 @@ conductor-deployments-artifacts \- package applications for Foundry
 
 These commands are experimental. Supply **--foundry-url URL** or **FOUNDRY_URL**.
 
+**--archive** is optional and defaults to **app.zip** in the current directory
+(or the directory selected by **--directory**). Use **--archive -** to read stdin.
+
 Upload a nonempty project ZIP containing your application. The CLI uploads the
 ZIP unchanged. Foundry copies the selected payload into an image and configures
 startup. Image preparation does not build application code, run installers, or

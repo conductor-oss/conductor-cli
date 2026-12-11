@@ -256,6 +256,9 @@ func (a *app) resolveSettings(cmd *cobra.Command) error {
 		return err
 	}
 	logging.FromContext(cmd.Context()).Debug("configuration", "files", paths)
+	if cmd.Flags().Lookup("archive") != nil && !cmd.Flags().Changed("archive") {
+		logging.FromContext(cmd.Context()).Debug("--archive omitted; using app.zip")
+	}
 	return nil
 }
 

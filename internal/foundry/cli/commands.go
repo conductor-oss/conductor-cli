@@ -194,8 +194,7 @@ func addDeploymentFlag(cmd *cobra.Command, r *request, name string) {
 	f := cmd.Flags()
 	switch name {
 	case "archive":
-		f.StringVarP(&r.archive, "archive", "a", "", "Project ZIP path; - reads stdin")
-		_ = cmd.MarkFlagRequired("archive")
+		f.StringVarP(&r.archive, "archive", "a", "app.zip", "Project ZIP path; - reads stdin")
 		_ = cmd.RegisterFlagCompletionFunc("archive", completePath(cobra.ShellCompDirectiveDefault))
 	case "task-def-names":
 		f.StringSliceVar(&r.taskDefNames, "task-def-names", nil, "Task definition names served by the worker (required with --worker-auth managed; comma-separated or repeatable)")
