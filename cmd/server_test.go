@@ -563,7 +563,6 @@ func TestLocalServerArgs(t *testing.T) {
 
 	want := []string{
 		"--conductor.integrations.ai.enabled=true",
-		"--agentspan.embedded=true",
 		"--conductor.workflow-message-queue.enabled=true",
 	}
 
@@ -571,6 +570,13 @@ func TestLocalServerArgs(t *testing.T) {
 		found := slices.Contains(args, w)
 		if !found {
 			t.Errorf("missing arg %q in %v", w, args)
+		}
+	}
+
+	// The server no longer reads agentspan.* properties; the AI flag gates agents.
+	for _, got := range args {
+		if strings.HasPrefix(got, "--agentspan.") {
+			t.Errorf("unexpected agentspan arg %q in %v", got, args)
 		}
 	}
 }
