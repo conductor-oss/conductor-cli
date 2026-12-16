@@ -386,6 +386,68 @@ func TestDeployTaskDefNamesByWorkerAuth(t *testing.T) {
 	}
 }
 
+func TestIngressFlags(t *testing.T) {
+	archive := filepath.Join(testutil.Root(), "fixtures/archive/app.zip")
+	for _, tc := range []struct {
+		name  string
+		flags []string
+		want  string
+		code  int
+	}{
+		{"omitted", nil, "null", 0},
+		{"enabled", []string{"--ingress"}, `{"enabled":true,"port":8080}`, 0},
+		{"custom port", []string{"--ingress", "--ingress-port", "9000"}, `{"enabled":true,"port":9000}`, 0},
+		{"disabled", []string{"--ingress=false"}, `{"enabled":false}`, 0},
+		{"port without opt in", []string{"--ingress-port", "9000"}, "", 2},
+		{"disabled port", []string{"--ingress=false", "--ingress-port", "9000"}, "", 2},
+		{"zero port", []string{"--ingress", "--ingress-port", "0"}, "", 2},
+		{"large port", []string{"--ingress", "--ingress-port", "65536"}, "", 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fixture := testutil.NewServer(t)
+			var captured atomic.Bool
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/deployments") {
+					body, err := io.ReadAll(r.Body)
+					if err != nil {
+						t.Error(err)
+						return
+					}
+					r.Body = io.NopCloser(bytes.NewReader(body))
+					var payload struct {
+						Configuration map[string]json.RawMessage `json:"configuration"`
+					}
+					if err := json.Unmarshal(body, &payload); err != nil {
+						t.Error(err)
+						return
+					}
+					value := payload.Configuration["ingress"]
+					if len(value) == 0 {
+						value = json.RawMessage("null")
+					}
+					if string(value) != tc.want {
+						t.Errorf("ingress = %s, want %s", value, tc.want)
+					}
+					captured.Store(true)
+				}
+				fixture.Config.Handler.ServeHTTP(w, r)
+			}))
+			defer server.Close()
+			args := append([]string{"create", "--name", "new-demo", "--archive", archive, "--target", "default"}, tc.flags...)
+			code, _, stderr := invoke(t, server.URL, args, "")
+			if code != tc.code {
+				t.Fatalf("exit=%d: %s", code, stderr)
+			}
+			if tc.code == 0 && !captured.Load() {
+				t.Fatal("deployment request missing")
+			}
+			if tc.code != 0 && len(fixture.Log()) != 0 {
+				t.Fatal("invalid ingress sent requests")
+			}
+		})
+	}
+}
+
 func TestSandboxCommandRemoved(t *testing.T) {
 	for _, args := range [][]string{{"sandbox"}, {"sandbox", "list"}, {"sandbox", "--help"}} {
 		code, _, stderr := invoke(t, "", args, "")

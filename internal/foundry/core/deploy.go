@@ -9,6 +9,7 @@ import (
 )
 
 type DeployRequest struct {
+	Ingress      *foundry.IngressOptions
 	Name         string
 	Selector     Selector
 	WorkerAuth   string
@@ -112,6 +113,7 @@ func (s *Service) submitDeployment(ctx context.Context, req DeployRequest, image
 	return s.API.CreateDeployment(ctx, foundry.CreateDeploymentRequest{
 		Name: req.Name, Kind: kind, ArtifactID: image.ArtifactID, WorkspaceID: workspaceID,
 		Configuration: foundry.DeploymentConfiguration{
+			Ingress:              req.Ingress,
 			WorkerAuthentication: workerAuth,
 			TaskDefNames:         req.TaskDefNames,
 		},

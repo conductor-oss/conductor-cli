@@ -10,6 +10,7 @@ import (
 
 	"github.com/conductor-oss/conductor-cli/internal/foundry/core"
 	"github.com/conductor-oss/conductor-cli/internal/foundry/fault"
+	"github.com/conductor-oss/conductor-cli/internal/foundry/foundry"
 	"github.com/conductor-oss/conductor-cli/internal/foundry/foundryurl"
 	"github.com/conductor-oss/conductor-cli/internal/foundry/ordering"
 	"github.com/conductor-oss/conductor-cli/internal/foundry/render"
@@ -17,6 +18,8 @@ import (
 )
 
 type request struct {
+	ingress, ingressSet                             bool
+	ingressPort                                     int
 	identifier, archive, name, snapshotName, status string
 	workerAuth, sortBy                              string
 	sort                                            *ordering.Order
@@ -42,7 +45,7 @@ type commandSpec struct {
 }
 
 var commands = []commandSpec{
-	{"create", "Deploy a project ZIP", []string{"creation-name", "archive", "task-def-names", "worker-auth", "wait", "tag"}, false, false, nil},
+	{"create", "Deploy a project ZIP", []string{"creation-name", "archive", "task-def-names", "worker-auth", "ingress", "wait", "tag"}, false, false, nil},
 	{"update", "Replace a sandbox's artifact", []string{"identifier", "archive", "wait"}, false, false, nil},
 	{"get", "Show sandbox details", []string{"identifier", "version"}, false, true, get},
 	{"list", "List sandboxes by name or status", []string{"pattern", "ignore-case", "status", "tag", "without-resources"}, true, false, list},
@@ -73,6 +76,7 @@ func (a *app) operationCommand(spec commandSpec) *cobra.Command {
 		addFlag(cmd, &r, flag)
 	}
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
+		r.ingressSet = cmd.Flags().Changed("ingress")
 		if cmd.Flags().Lookup("run-timeout") != nil {
 			if err := resolveDuration(cmd.Flags().Changed("run-timeout"), a.env, "FOUNDRY_RUN_TIMEOUT", &r.timeout); err != nil {
 				return err
@@ -152,7 +156,7 @@ func addFlag(cmd *cobra.Command, r *request, name string) {
 		_ = cmd.MarkFlagRequired("name")
 	case "pattern", "ignore-case", "status", "without-resources":
 		addListFlag(cmd, r, name)
-	case "archive", "task-def-names", "worker-auth", "wait":
+	case "archive", "task-def-names", "worker-auth", "ingress", "wait":
 		addDeploymentFlag(cmd, r, name)
 	case "replicas":
 		f.Uint32VarP(&r.replicas, "replicas", "r", 0, "Replica count (1-2147483647)")
@@ -193,6 +197,9 @@ func addListFlag(cmd *cobra.Command, r *request, name string) {
 func addDeploymentFlag(cmd *cobra.Command, r *request, name string) {
 	f := cmd.Flags()
 	switch name {
+	case "ingress":
+		f.BoolVar(&r.ingress, "ingress", false, "Enable public HTTP access without Foundry authentication; false vetoes build-spec ingress; omission uses the build spec")
+		f.IntVar(&r.ingressPort, "ingress-port", 8080, "HTTP application port for --ingress (1-65535); build-spec ingress takes precedence")
 	case "archive":
 		f.StringVarP(&r.archive, "archive", "a", "app.zip", "Project ZIP path; - reads stdin")
 		_ = cmd.RegisterFlagCompletionFunc("archive", completePath(cobra.ShellCompDirectiveDefault))
@@ -254,13 +261,7 @@ func validateInputs(cmd *cobra.Command, spec commandSpec, r request) error {
 		return err
 	}
 	if spec.name == "create" {
-		if err := core.ValidateWorkerAuth(r.workerAuth); err != nil {
-			return err
-		}
-		if cmd.Flags().Changed("task-def-names") && len(r.taskDefNames) == 0 {
-			return fault.New(2, "--task-def-names must not be empty")
-		}
-		if err := core.ValidateTaskDefNames(r.taskDefNames, r.workerAuth); err != nil {
+		if err := validateCreate(cmd, r); err != nil {
 			return err
 		}
 	}
@@ -270,6 +271,29 @@ func validateInputs(cmd *cobra.Command, spec commandSpec, r request) error {
 	if slices.Contains(spec.flags, "tag") {
 		_, err := core.ParseTags(r.tags)
 		return err
+	}
+	return nil
+}
+
+func validateCreate(cmd *cobra.Command, r request) error {
+	if err := validateIngress(cmd, r); err != nil {
+		return err
+	}
+	if err := core.ValidateWorkerAuth(r.workerAuth); err != nil {
+		return err
+	}
+	if cmd.Flags().Changed("task-def-names") && len(r.taskDefNames) == 0 {
+		return fault.New(2, "--task-def-names must not be empty")
+	}
+	return core.ValidateTaskDefNames(r.taskDefNames, r.workerAuth)
+}
+
+func validateIngress(cmd *cobra.Command, r request) error {
+	if cmd.Flags().Changed("ingress-port") && (!cmd.Flags().Changed("ingress") || !r.ingress) {
+		return fault.New(2, "--ingress-port requires --ingress")
+	}
+	if r.ingress && (r.ingressPort < 1 || r.ingressPort > 65535) {
+		return fault.New(2, "--ingress-port must be between 1 and 65535")
 	}
 	return nil
 }
@@ -333,6 +357,12 @@ func (a *app) invoke(ctx context.Context, spec commandSpec, r request) (any, err
 		req.Tags = tags
 		req.WorkerAuth = r.workerAuth
 		req.TaskDefNames = r.taskDefNames
+		if r.ingressSet {
+			req.Ingress = &foundry.IngressOptions{Enabled: r.ingress}
+			if r.ingress {
+				req.Ingress.Port = r.ingressPort
+			}
+		}
 		return a.service.Create(ctx, req)
 	case "update":
 		return a.service.Update(ctx, req)

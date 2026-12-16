@@ -3,10 +3,17 @@ package foundry
 import "time"
 
 type DeploymentConfiguration struct {
+	Ingress              *IngressOptions `json:"ingress,omitempty"`
 	DestinationName      string          `json:"destinationName,omitempty"`
 	WorkerAuthentication string          `json:"workerAuthentication,omitempty"`
 	TaskDefNames         []string        `json:"taskDefNames,omitempty"`
 	Capacity             *CapacityPolicy `json:"capacity,omitempty"`
+}
+
+// IngressOptions explicitly enables public HTTP access or vetoes build-spec ingress.
+type IngressOptions struct {
+	Enabled bool `json:"enabled"`
+	Port    int  `json:"port,omitempty"`
 }
 type CapacityPolicy struct {
 	Mode         string `json:"mode"`

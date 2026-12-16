@@ -36,13 +36,43 @@ Select an existing workspace with **--target** or **--workspace-id** when using
 tasks.
 
 **--worker-auth none**, including the default, creates a **TOOL** deployment.
-It must serve HTTP on port 8080 with a successful **/health** response.
+Private tools must serve HTTP on port 8080 with a successful **/health** response.
+With public ingress enabled, Foundry instead checks TCP readiness on the selected ingress port.
 **--worker-auth managed** creates a **WORKER** deployment. Supplying task names
 alone does not select the deployment kind. Listing and name lookup include both kinds.
 
 Deployment waits for artifact preparation, then returns after deployment
 acceptance by default. **--wait** also waits for rollout.
 See **conductor-deployments-configuration(7)** for workspace selection and Foundry authentication.
+
+# PUBLIC HTTP INGRESS
+
+Ingress is supported on configured Kubernetes destinations. Enable it with
+**--ingress --ingress-port 8080**. The application must listen on that port.
+The resulting route is public and has no Foundry authentication. The application
+owner is responsible for any authentication the service needs.
+
+Omitting **--ingress** sends no ingress option. Foundry uses explicit build-spec
+ingress first, then API ingress, and otherwise creates no ingress.
+**--ingress=false** prevents ingress even when the build spec enables it.
+**--ingress-port** requires **--ingress**; its default is **8080**.
+
+```sh
+conductor deployments create --name web --archive app.zip --target default --ingress --ingress-port 8080
+conductor deployments create --name private --archive app.zip --target default --ingress=false
+```
+
+Alternatively, include this in **build-spec.yaml**:
+
+```yaml
+version: 1
+ingress:
+  enabled: true
+  port: 8080
+```
+
+The host is **deployment-<deployment UUID>.<destination ingress domain>**.
+Build-spec **ports** alone never enables ingress. MicroVM ingress is not supported.
 
 # JVM
 
