@@ -12,8 +12,6 @@ import (
 	"github.com/conductor-oss/conductor-cli/internal/foundry/foundry"
 )
 
-const defaultLogTableWidth = 120
-
 // LogWriter writes each application record immediately and keeps fixed-size stream state.
 type LogWriter struct {
 	out, diagnostics io.Writer
@@ -22,9 +20,6 @@ type LogWriter struct {
 	template         *template.Template
 	csv              *csv.Writer
 	header           bool
-	widths           []int
-	closed           bool
-	writeErr         error
 }
 
 func NewLogWriter(out, diagnostics io.Writer, mode Mode, timestamps bool) (*LogWriter, error) {
@@ -55,37 +50,24 @@ func (w *LogWriter) Record(item foundry.LogRecord) error {
 	case w.template != nil:
 		return w.templateRecord(item)
 	default:
-		return w.tableRecord(item)
+		return w.textRecord(item)
 	}
 }
 
-func (w *LogWriter) tableHeaders() []string {
-	if w.timestamps {
-		return []string{"TIMESTAMP", "MESSAGE"}
+func (w *LogWriter) textRecord(item foundry.LogRecord) error {
+	line := safeText(item.Message, w.mode.ASCII, true)
+	if !strings.HasSuffix(line, "\n") {
+		line += "\n"
 	}
-	return []string{"MESSAGE"}
-}
-
-func (w *LogWriter) tableRecord(item foundry.LogRecord) error {
-	row := []string{item.Message}
 	if w.timestamps {
 		stamp, err := time.Parse(time.RFC3339Nano, item.Timestamp)
 		if err != nil {
 			return fault.New(1, "invalid log timestamp")
 		}
-		row = append([]string{stamp.Round(time.Millisecond).In(w.mode.location()).Format("2006-01-02T15:04:05.000Z07:00")}, row...)
+		line = stamp.Round(time.Millisecond).In(w.mode.location()).Format("2006-01-02T15:04:05.000Z07:00") + " " + line
 	}
-	if w.closed {
-		return io.ErrClosedPipe
-	}
-	var b strings.Builder
-	if !w.header {
-		w.startTable(&b)
-	} else {
-		border(&b, w.widths, w.mode, "middle")
-	}
-	tableRow(&b, row, w.widths, w.mode)
-	return w.writeTable(b.String())
+	_, err := io.WriteString(w.out, line)
+	return err
 }
 
 func (w *LogWriter) csvRecord(item foundry.LogRecord) error {
@@ -153,64 +135,14 @@ func (w *LogWriter) csvHeader() error {
 	return w.csv.Write([]string{"TIMESTAMP", "OBSERVED AT", "SOURCE ID", "MESSAGE"})
 }
 
-// Finish closes a successful stream and emits its schema when empty.
+// Finish flushes a successful stream and emits the CSV header when empty.
 func (w *LogWriter) Finish() error {
 	if w.csv == nil {
-		if w.closed {
-			return w.writeErr
-		}
-		if !w.header && !w.mode.JSON && w.template == nil {
-			w.closed = true
-			w.writeErr = collectionOutput(w.out, w.tableHeaders(), nil, w.mode)
-			return w.writeErr
-		}
-		return w.Close()
+		return nil
 	}
 	if err := w.csvHeader(); err != nil {
 		return err
 	}
 	w.csv.Flush()
 	return w.csv.Error()
-}
-
-func (w *LogWriter) startTable(b *strings.Builder) {
-	width := w.mode.Out.Width
-	if width <= 0 {
-		width = defaultLogTableWidth
-	}
-	w.widths = []int{max(8, width-4)}
-	if w.timestamps {
-		w.widths = []int{29, max(8, width-36)}
-	}
-	w.header = true
-	border(b, w.widths, w.mode, "top")
-	if !w.mode.NoHeaders {
-		tableRow(b, w.tableHeaders(), w.widths, w.mode)
-		border(b, w.widths, w.mode, "middle")
-	}
-}
-
-func (w *LogWriter) writeTable(text string) error {
-	if w.writeErr == nil {
-		var n int
-		n, w.writeErr = io.WriteString(w.out, text)
-		if w.writeErr == nil && n != len(text) {
-			w.writeErr = io.ErrShortWrite
-		}
-	}
-	return w.writeErr
-}
-
-// Close finishes an already started table, including when fetching logs fails.
-func (w *LogWriter) Close() error {
-	if w.closed {
-		return w.writeErr
-	}
-	w.closed = true
-	if len(w.widths) == 0 {
-		return w.writeErr
-	}
-	var b strings.Builder
-	border(&b, w.widths, w.mode, "bottom")
-	return w.writeTable(b.String())
 }

@@ -71,7 +71,7 @@ func TestLogBinaryIncremental(t *testing.T) {
 			}
 			err = cmd.Wait()
 			var exit *exec.ExitError
-			if !errors.As(err, &exit) || exit.ExitCode() != 130 {
+			if !errors.As(err, &exit) || exit.ExitCode() != 130 || stderr.Len() != 0 {
 				t.Fatalf("interrupt: %v %s", err, stderr.String())
 			}
 		})

@@ -33,11 +33,11 @@ history budgets.
 # OUTPUT
 
 Log records go to stdout. CLI warnings and errors go to stderr. Default output
-streams records into one bordered table with fixed column widths and a single
-header. **--json** emits JSONL, one object per record. **--csv** emits one header, then one row per record. **--format** evaluates a Go template
-once per record; table templates are not supported. **--timestamps** adds an
-event time column in **--timezone**, rounded to milliseconds with three decimal places. Use **--format '{{.message}}'** for
-plain message output.
+is plain log lines without a table or headers. **--json** emits JSONL, one
+object per record. **--csv** emits one header, then one row per record.
+**--format** evaluates a Go template once per record; table templates are not
+supported. **--timestamps** prefixes each record in default output with its
+event time in **--timezone**, rounded to milliseconds with three decimal places.
 
 Structured output retains **timestamp** and optional **observedAt**.
 **observedAt** is the collection time, not the Loki receipt time. Clocks need
@@ -52,8 +52,9 @@ reconnect. Credential expiry ends the stream; run the command again.
 
 # EXIT STATUS
 
-Ctrl-C stops a follow with exit status 130. A closed stdout pipe exits
-successfully. See **conductor-deployments-configuration(7)** for other exit statuses.
+Ctrl-C stops the command with exit status 130 and prints no error. A
+closed stdout pipe exits successfully. See
+**conductor-deployments-configuration(7)** for other exit statuses.
 
 # SEE ALSO
 

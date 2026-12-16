@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/conductor-oss/conductor-cli/internal/foundry/foundry"
-	"github.com/conductor-oss/conductor-cli/internal/foundry/testutil"
 )
 
 func logSample() foundry.LogRecord {
@@ -36,9 +35,7 @@ func TestLogRendering(t *testing.T) {
 			if first == "" {
 				t.Fatal("record was buffered")
 			}
-			if format != "text" {
-				assertLogRendering(t, format, first, sample)
-			}
+			assertLogRendering(t, format, first, sample)
 			if err = w.Record(sample); err != nil {
 				t.Fatal(err)
 			}
@@ -85,7 +82,7 @@ func TestLogTimezone(t *testing.T) {
 	if err := w.Finish(); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(testutil.TableText(t, out.String()), "2026-10-28T13:00:00.123-07:00\tfirst") {
+	if !strings.HasPrefix(out.String(), "2026-10-28T13:00:00.123-07:00 first\n") {
 		t.Fatal(out.String())
 	}
 }
@@ -101,7 +98,7 @@ func assertLogRendering(t *testing.T, format, first string, sample foundry.LogRe
 	t.Helper()
 	switch format {
 	case "text":
-		if testutil.TableText(t, first) != "TIMESTAMP\tMESSAGE\n2026-10-28T20:00:00.123Z\tfirst\n\tsecond\n" {
+		if first != "2026-10-28T20:00:00.123Z first\nsecond\n" {
 			t.Fatal(first)
 		}
 	case "json":
@@ -144,8 +141,8 @@ func TestLogTimestampRounding(t *testing.T) {
 			if err := w.Finish(); err != nil {
 				t.Fatal(err)
 			}
-			want := "TIMESTAMP\tMESSAGE\n" + tc.want + "\tfirst\n\tsecond\n"
-			if testutil.TableText(t, out.String()) != want {
+			want := tc.want + " first\nsecond\n"
+			if out.String() != want {
 				t.Fatalf("got %q, want %q", out.String(), want)
 			}
 		})
@@ -204,46 +201,34 @@ func TestLogEmptyCSVHeader(t *testing.T) {
 	}
 }
 
-func TestLogTableStreamsWithStableColumns(t *testing.T) {
-	for _, ascii := range []bool{false, true} {
-		for _, timestamps := range []bool{false, true} {
-			var out bytes.Buffer
-			w, err := NewLogWriter(&out, io.Discard, Mode{ASCII: ascii, Out: Display{Width: 60}, Location: time.UTC}, timestamps)
-			if err != nil {
+func TestLogPlainText(t *testing.T) {
+	long := strings.Repeat("long", 50)
+	for _, noHeaders := range []bool{false, true} {
+		var out bytes.Buffer
+		mode := Mode{Options: Options{NoHeaders: noHeaders}, Out: Display{Width: 60}}
+		w, err := NewLogWriter(&out, io.Discard, mode, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, message := range []string{"a\tb", long, "newline\n", "", "first\nsecond"} {
+			sample := logSample()
+			sample.Message = message
+			if err := w.Record(sample); err != nil {
 				t.Fatal(err)
 			}
-			for _, message := range []string{"short", strings.Repeat("long", 25), "last | message"} {
-				sample := logSample()
-				sample.Message = message
-				before := out.Len()
-				if err := w.Record(sample); err != nil {
-					t.Fatal(err)
-				}
-				if out.Len() == before {
-					t.Fatal("record buffered")
-				}
-			}
-			if err := w.Close(); err != nil {
-				t.Fatal(err)
-			}
-			finished := out.String()
-			if err := w.Finish(); err != nil || out.String() != finished {
-				t.Fatal("finish repeated output", err)
-			}
-			if strings.Count(finished, "MESSAGE") != 1 {
-				t.Fatal("repeated header", finished)
-			}
-			assertLogWidth(t, finished, 60)
-			if !strings.Contains(testutil.TableText(t, finished), "last | message") {
-				t.Fatal(finished)
-			}
+		}
+		if err := w.Finish(); err != nil {
+			t.Fatal(err)
+		}
+		if want := "a\tb\n" + long + "\nnewline\n\nfirst\nsecond\n"; out.String() != want {
+			t.Fatalf("got %q, want %q", out.String(), want)
 		}
 	}
 }
 
-func TestEmptyLogsWithoutHeaders(t *testing.T) {
+func TestEmptyPlainLogs(t *testing.T) {
 	var out bytes.Buffer
-	w, err := NewLogWriter(&out, io.Discard, Mode{Options: Options{NoHeaders: true}}, false)
+	w, err := NewLogWriter(&out, io.Discard, Mode{}, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -255,34 +240,12 @@ func TestEmptyLogsWithoutHeaders(t *testing.T) {
 func assertFinishedLogs(t *testing.T, format, output string) {
 	t.Helper()
 	if format == "text" {
-		want := "TIMESTAMP\tMESSAGE\n" + strings.Repeat("2026-10-28T20:00:00.123Z\tfirst\n\tsecond\n", 2)
-		if testutil.TableText(t, output) != want {
+		want := strings.Repeat("2026-10-28T20:00:00.123Z first\nsecond\n", 2)
+		if output != want {
 			t.Fatal(output)
 		}
 	}
-	if (format == "csv" || format == "text") && strings.Count(output, "TIMESTAMP") != 1 {
+	if format == "csv" && strings.Count(output, "TIMESTAMP") != 1 {
 		t.Fatal("repeated header")
-	}
-}
-
-func assertLogWidth(t *testing.T, finished string, width int) {
-	t.Helper()
-	for line := range strings.SplitSeq(strings.TrimSuffix(finished, "\n"), "\n") {
-		if len([]rune(line)) != width {
-			t.Fatalf("unstable width: %q", line)
-		}
-	}
-}
-
-func TestEmptyLogTableCannotResumeAfterFinish(t *testing.T) {
-	w, err := NewLogWriter(io.Discard, io.Discard, Mode{}, false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := w.Finish(); err != nil {
-		t.Fatal(err)
-	}
-	if err := w.Record(logSample()); !errors.Is(err, io.ErrClosedPipe) {
-		t.Fatalf("record after finish: %v", err)
 	}
 }

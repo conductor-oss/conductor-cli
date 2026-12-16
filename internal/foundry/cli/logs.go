@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"errors"
 	"slices"
 	"strings"
@@ -35,10 +36,15 @@ See conductor-deployments-logs(7) for history selection, output fields, and limi
 	f.BoolVarP(&options.Follow, "follow", "f", false, "Continue reading new logs")
 	f.StringVar(&options.Tail, "tail", "all", "Historical records: all or a nonnegative integer")
 	f.StringVar(&options.Since, "since", "", "History newer than a duration or RFC 3339 time")
-	f.BoolVar(&timestamps, "timestamps", false, "Show an event timestamp column")
+	f.BoolVar(&timestamps, "timestamps", false, "Prefix each record with its event timestamp")
 	f.StringVar(&a.output.Format, "format", "", "Go template evaluated per record using JSON field names")
 	cmd.RunE = func(cmd *cobra.Command, _ []string) error {
-		return a.runLogs(cmd, selector, options, timestamps)
+		err := a.runLogs(cmd, selector, options, timestamps)
+		if err != nil && !errors.Is(err, syscall.EPIPE) && errors.Is(cmd.Context().Err(), context.Canceled) {
+			a.code = 130
+			return nil
+		}
+		return err
 	}
 	cmd.MarkFlagsMutuallyExclusive("name", "identifier")
 	cmd.MarkFlagsOneRequired("name", "identifier")
@@ -65,8 +71,6 @@ func (a *app) runLogs(cmd *cobra.Command, selector core.Selector, options foundr
 	err = a.service.Logs(cmd.Context(), selector, options, writer.Record, func(foundry.LogWarning) error { return nil })
 	if err == nil {
 		err = writer.Finish()
-	} else {
-		err = errors.Join(err, writer.Close())
 	}
 	if err != nil && !isOperational(err) && !errors.Is(err, syscall.EPIPE) {
 		return fault.From(err)

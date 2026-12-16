@@ -22,7 +22,6 @@ func TestDefaultOutputAlwaysUsesTables(t *testing.T) {
 				for name, write := range map[string]func(io.Writer) error{
 					"result": func(w io.Writer) error { return Result(w, map[string]string{"name": "demo"}, mode) },
 					"error":  func(w io.Writer) error { return Error(w, failure, mode) },
-					"logs":   func(w io.Writer) error { return renderSampleLog(w, mode) },
 				} {
 					var out bytes.Buffer
 					if err := write(&out); err != nil {
@@ -107,17 +106,6 @@ func TestErrorsKeepHeadersAndCSVStaysUncolored(t *testing.T) {
 	if !strings.Contains(out.String(), "ERROR") {
 		t.Fatal("unlabeled error", out.String())
 	}
-}
-
-func renderSampleLog(w io.Writer, mode Mode) error {
-	logs, err := NewLogWriter(w, io.Discard, mode, false)
-	if err != nil {
-		return err
-	}
-	if err := logs.Record(logSample()); err != nil {
-		return err
-	}
-	return logs.Finish()
 }
 
 func TestRenderersSelectDestinationWidth(t *testing.T) {

@@ -65,7 +65,7 @@ func TestLogsInvocations(t *testing.T) {
 				want = 5
 				lines++
 			}
-			if code != want || strings.Count(testutil.TableText(t, out), "ready\n") != lines {
+			if code != want || out != strings.Repeat("ready\n", lines) {
 				t.Fatalf("code %d output %q stderr %s", code, out, stderr)
 			}
 			assertLogExpiryHint(t, tc.follow, stderr)
@@ -90,7 +90,7 @@ func TestLogsInTerminalPrintsNoProgress(t *testing.T) {
 	if code := Run(context.Background(), []string{"logs", "--name", "demo"}, streams, env); code != 0 {
 		t.Fatalf("exit %d: %s", code, stderr.String())
 	}
-	if testutil.TableText(t, out.String()) != "MESSAGE\nready\n" || strings.Contains(stderr.String(), "Resolve:") || strings.Contains(stderr.String(), "Total:") {
+	if out.String() != "ready\n" || strings.Contains(stderr.String(), "Resolve:") || strings.Contains(stderr.String(), "Total:") {
 		t.Fatalf("stdout %q stderr %q", out.String(), stderr.String())
 	}
 }
@@ -224,7 +224,7 @@ func TestLogsBrokenPipeAndCancellation(t *testing.T) {
 				want = 130
 			}
 			code := Run(ctx, []string{"logs", "--identifier", testutil.DeploymentID, "-f"}, Streams{Out: writer, Err: &stderr}, map[string]string{"FOUNDRY_CONFIG": testutil.Config(t, ""), "FOUNDRY_URL": server.URL})
-			if code != want {
+			if code != want || stderr.Len() != 0 {
 				t.Fatalf("code %d: %s", code, stderr.String())
 			}
 			select {
