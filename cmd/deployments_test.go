@@ -2,11 +2,77 @@ package cmd
 
 import (
 	"bytes"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 )
+
+func TestDeploymentsPlainErrors(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name   string
+		args   []string
+		prefix string
+	}{
+		{"login", []string{"login"}, "Error: no saved session"},
+		{"login-usage", []string{"login", "--unknown"}, "Error: unknown flag"},
+		{"logs", []string{"logs"}, "Error: "},
+		{"list", []string{"list"}, "┌"},
+		{"sso-login", []string{"sso", "login", "--unknown"}, "┌"},
+		{"json", []string{"login", "--json"}, "{\n"},
+		{"csv", []string{"login", "--csv"}, "ERROR,CODE,TRACE ID,HINT\r\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			args := append([]string{"deployments", "--foundry-url", "https://foundry.example.com/deployments", "--no-progress"}, tc.args...)
+			code, out, stderr := runCLI(t, args...)
+			if code == 0 || out != "" || !strings.HasPrefix(stderr, tc.prefix) {
+				t.Fatalf("exit=%d stdout=%q stderr=%q", code, out, stderr)
+			}
+			if strings.HasPrefix(tc.prefix, "Error:") && strings.ContainsAny(stderr, "│┌\x1b\r`") {
+				t.Fatalf("plain error contains formatting: %q", stderr)
+			}
+			if tc.name == "login" && (!strings.Contains(stderr, "https://foundry.example.com/deployments") || !strings.Contains(stderr, "conductor deployments sso login")) {
+				t.Fatalf("missing URL or recovery hint: %q", stderr)
+			}
+			if tc.name == "json" && !json.Valid([]byte(stderr)) {
+				t.Fatalf("invalid JSON: %q", stderr)
+			}
+		})
+	}
+}
+
+func TestDeploymentsLoginOutput(t *testing.T) {
+	t.Parallel()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"id":"app:key","kind":"API_KEY","tenantId":"0001"}`))
+	}))
+	t.Cleanup(server.Close)
+	for _, tc := range []struct {
+		name  string
+		flags []string
+		want  string
+	}{
+		{"plain", nil, "Logged in to " + server.URL + "\n"},
+		{"json", []string{"--json"}, "\"issuer\": \"" + server.URL + "\""},
+		{"csv", []string{"--csv"}, "SOURCE,ISSUER,KEY ID"},
+		{"template", []string{"--format", "{{.issuer}}"}, server.URL + "\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			args := append([]string{"deployments", "login", "--foundry-url", server.URL, "--token", "test-api-key"}, tc.flags...)
+			code, out, stderr := runCLI(t, args...)
+			if code != 0 || stderr != "" || !strings.Contains(out, tc.want) {
+				t.Fatalf("exit=%d stdout=%q stderr=%q", code, out, stderr)
+			}
+			if tc.name == "plain" && out != tc.want {
+				t.Fatalf("plain output=%q, want=%q", out, tc.want)
+			}
+		})
+	}
+}
 
 func TestDeploymentsHelp(t *testing.T) {
 	t.Parallel()

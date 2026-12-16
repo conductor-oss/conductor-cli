@@ -17,6 +17,7 @@ type Mode struct {
 	ASCII            bool
 	WithoutResources bool
 	ShowOrigin       bool
+	Plain            bool
 	Location         *time.Location
 }
 

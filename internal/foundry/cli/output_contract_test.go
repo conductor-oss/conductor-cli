@@ -61,7 +61,6 @@ func TestDefaultOutputContract(t *testing.T) {
 		{"runs-get", []string{"runs", "get", "-i", testutil.RunID}, "", 0},
 		{"runs-monitor", []string{"runs", "get", "-i", testutil.RunID, "-m"}, "", 0},
 		{"runs-cancel", []string{"runs", "cancel", "-i", testutil.RunID}, "", 0},
-		{"login", []string{"login"}, "", 0},
 		{"identity-show", []string{"identity", "show"}, "", 0},
 		{"identity-list", []string{"identity", "list"}, "", 0},
 		{"logout", []string{"logout"}, "", 0},

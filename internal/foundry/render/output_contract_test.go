@@ -66,6 +66,20 @@ func TestErrorOutputFormats(t *testing.T) {
 	}
 }
 
+func TestPlainErrorOutput(t *testing.T) {
+	failure := fault.New(5, "login failed for https://foundry.example.com/deployments")
+	failure.Code, failure.TraceID, failure.Hint = "UNAUTHORIZED", "trace-123", "Run conductor deployments login --help."
+	var out bytes.Buffer
+	mode := Mode{Plain: true, Err: Display{Width: 20}}
+	if err := Error(&out, failure, mode); err != nil {
+		t.Fatal(err)
+	}
+	want := "Error: " + failure.Message + "\n" + failure.Hint + "\n"
+	if out.String() != want {
+		t.Fatalf("plain error=%q, want=%q", out.String(), want)
+	}
+}
+
 func TestErrorIgnoresResultTemplate(t *testing.T) {
 	failure := fault.New(8, "Job failed")
 	failure.Code = "JOB_FAILED"

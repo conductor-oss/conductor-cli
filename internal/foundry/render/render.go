@@ -102,6 +102,9 @@ func Result(w io.Writer, value any, m Mode) error {
 	if m.Format != "" {
 		return templateOutput(w, value, m)
 	}
+	if m.Plain && !m.CSV {
+		return plainOutput(w, value, m)
+	}
 	headers, rows, err := resultRows(value, m)
 	if err != nil {
 		return err
