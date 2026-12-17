@@ -34,9 +34,11 @@ func (a *app) resolveDisplay(cmd *cobra.Command, display config.Display) error {
 		a.mode = render.Resolve(a.output, a.env,
 			render.Stream{Terminal: a.streams.OutTTY, Width: a.streams.Width},
 			render.Stream{Terminal: a.streams.ErrTTY, Width: a.streams.ErrWidth})
-		// Only the direct login and logs commands default to plain output.
+		// Login and logs commands default to plain output.
 		// The planned conductor signup command must use the same default.
-		a.mode.Plain = cmd.Parent() == foundryCommand(cmd) && (cmd.Name() == "login" || cmd.Name() == "logs")
+		root := foundryCommand(cmd)
+		a.mode.Plain = (cmd.Parent() == root && (cmd.Name() == "login" || cmd.Name() == "logs")) ||
+			(cmd.Name() == "login" && cmd.Parent() != nil && cmd.Parent().Name() == "sso" && cmd.Parent().Parent() == root)
 		a.displayResolved = true
 	}()
 	flags := foundryCommand(cmd).PersistentFlags()

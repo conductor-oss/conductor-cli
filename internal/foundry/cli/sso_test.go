@@ -138,8 +138,7 @@ func checkSSOOutput(t *testing.T, name, output, token, endpoint string) {
 			t.Fatalf("incorrect JSON identity: %s", output)
 		}
 	default:
-		output = testutil.TableText(t, output)
-		if !strings.Contains(output, "person@example.com") || !strings.Contains(output, endpoint) || strings.Contains(output, token) {
+		if output != "Logged in to "+endpoint+"\n" {
 			t.Fatalf("success output: %q", output)
 		}
 	}

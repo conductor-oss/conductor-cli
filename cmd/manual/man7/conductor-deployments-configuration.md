@@ -68,9 +68,10 @@ Use **-v** for debug logs on stderr. Results remain on stdout.
 
 # OUTPUT
 
-Default results and errors use tables, except **conductor deployments logs** and
-**conductor deployments login**, which use plain text. Login prints URLs without
-table borders, and plain errors omit code and trace ID fields.
+Default results and errors use tables, except **conductor deployments logs**,
+**conductor deployments login**, and **conductor deployments sso login**,
+which use plain text. Login prints URLs without table borders, and plain errors
+omit code and trace ID fields.
 **--json**, **--csv**, and **--format TEMPLATE** select structured output and
 are mutually exclusive. **--no-headers** omits collection headers. **--quiet** and **--no-progress** suppress progress.
 

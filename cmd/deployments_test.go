@@ -3,12 +3,18 @@ package cmd
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/conductor-oss/conductor-cli/internal/foundry/foundryurl"
+	"github.com/conductor-oss/conductor-cli/internal/foundry/testutil"
 )
 
 func TestDeploymentsPlainErrors(t *testing.T) {
@@ -22,7 +28,9 @@ func TestDeploymentsPlainErrors(t *testing.T) {
 		{"login-usage", []string{"login", "--unknown"}, "Error: unknown flag"},
 		{"logs", []string{"logs"}, "Error: "},
 		{"list", []string{"list"}, "┌"},
-		{"sso-login", []string{"sso", "login", "--unknown"}, "┌"},
+		{"sso-login", []string{"sso", "login", "--unknown"}, "Error: unknown flag"},
+		{"sso-json", []string{"sso", "login", "--unknown", "--json"}, "{\n"},
+		{"sso-csv", []string{"sso", "login", "--unknown", "--csv"}, "ERROR,CODE,TRACE ID,HINT\r\n"},
 		{"json", []string{"login", "--json"}, "{\n"},
 		{"csv", []string{"login", "--csv"}, "ERROR,CODE,TRACE ID,HINT\r\n"},
 	} {
@@ -38,10 +46,59 @@ func TestDeploymentsPlainErrors(t *testing.T) {
 			if tc.name == "login" && (!strings.Contains(stderr, "https://foundry.example.com/deployments") || !strings.Contains(stderr, "conductor deployments sso login")) {
 				t.Fatalf("missing URL or recovery hint: %q", stderr)
 			}
-			if tc.name == "json" && !json.Valid([]byte(stderr)) {
+			if strings.HasSuffix(tc.name, "json") && !json.Valid([]byte(stderr)) {
 				t.Fatalf("invalid JSON: %q", stderr)
 			}
 		})
+	}
+}
+
+func TestDeploymentsSSOLoginInterrupt(t *testing.T) {
+	t.Parallel()
+	id := strings.Repeat("s", 43)
+	polling := make(chan struct{}, 1)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case foundryurl.Paths().CLILogin().Path:
+			_ = json.NewEncoder(w).Encode(map[string]string{
+				"id": id, "verificationUrl": testutil.Foundry(t, "http://"+r.Host).LoginApproval(id).String(),
+			})
+		case foundryurl.Paths().CLIToken(id).Path:
+			select {
+			case polling <- struct{}{}:
+			default:
+			}
+			_, _ = w.Write([]byte(`{"token":""}`))
+		default:
+			t.Errorf("unexpected request: %s", r.URL.Path)
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(server.Close)
+	command := cliCommand(t, "deployments", "sso", "login", "--no-browser", "--foundry-url", server.URL)
+	var out, stderr bytes.Buffer
+	command.Stdout, command.Stderr = &out, &stderr
+	if err := command.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = command.Process.Kill() })
+	select {
+	case <-polling:
+		if err := command.Process.Signal(os.Interrupt); err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(10 * time.Second):
+		_ = command.Process.Kill()
+		_ = command.Wait()
+		t.Fatalf("login did not start polling: %s", &stderr)
+	}
+	err := command.Wait()
+	var exit *exec.ExitError
+	if !errors.As(err, &exit) || exit.ExitCode() != 130 || out.Len() != 0 {
+		t.Fatalf("exit=%v stdout=%q stderr=%q", err, &out, &stderr)
+	}
+	if !strings.HasSuffix(stderr.String(), "Error: interrupted\n") || strings.ContainsAny(stderr.String(), "│┌\x1b\r") {
+		t.Fatalf("unexpected interruption output: %q", &stderr)
 	}
 }
 
