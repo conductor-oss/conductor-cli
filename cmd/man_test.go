@@ -10,6 +10,7 @@ import (
 	"testing"
 	"unicode"
 
+	foundrycli "github.com/conductor-oss/conductor-cli/internal/foundry/cli"
 	"github.com/spf13/cobra"
 )
 
@@ -74,6 +75,10 @@ func TestManSourceCoverage(t *testing.T) {
 		}
 		delete(unclaimed, name)
 	}
+	manualRoot := &cobra.Command{Use: "conductor"}
+	foundry := foundrycli.ManualCommand()
+	manualRoot.AddCommand(foundry)
+	check(foundry)
 	check(rootCmd)
 	for _, child := range rootCmd.Commands() {
 		if child.IsAvailableCommand() && !child.IsAdditionalHelpTopicCommand() {

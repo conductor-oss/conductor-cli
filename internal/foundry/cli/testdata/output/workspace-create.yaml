@@ -1,0 +1,2 @@
+headers: ["NAME", "ID", "STATE", "DESTINATION"]
+rows: [["demo", "0199a013-0001-7000-8000-000000000030", "READY", "local-k8s"]]

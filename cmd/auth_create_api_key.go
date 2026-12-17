@@ -195,8 +195,7 @@ func (e *createAPIKeyError) Error() string {
 // "Error: create-api-key failed (<code>): <detail>" whether or not stderr is a terminal. Every other
 // error goes to Fang's default handler unchanged.
 func createAPIKeyErrorHandler(w io.Writer, styles fang.Styles, err error) {
-	var appErr *createAPIKeyError
-	if errors.As(err, &appErr) {
+	if appErr, ok := errors.AsType[*createAPIKeyError](err); ok {
 		_, _ = fmt.Fprintln(w, "Error: "+appErr.Error())
 		return
 	}

@@ -20,7 +20,8 @@ import (
 	"strings"
 	"sync"
 	"time"
-	"unicode/utf8"
+
+	"golang.org/x/term"
 )
 
 const (
@@ -32,13 +33,14 @@ const (
 
 // ProgressBar tracks and renders download progress to stderr.
 type ProgressBar struct {
-	total         int64
-	current       int64
-	desc          string
-	mu            sync.Mutex
-	lastRender    time.Time
-	renderedWidth int
-	w             io.Writer
+	total      int64
+	current    int64
+	desc       string
+	mu         sync.Mutex
+	lastRender time.Time
+	display    *Display
+	finished   bool
+	w          io.Writer
 }
 
 // NewProgressBar creates a new progress bar. If total <= 0, it renders without a bar.
@@ -54,6 +56,9 @@ func NewProgressBar(total int64, desc string) *ProgressBar {
 func (p *ProgressBar) Add(n int64) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	if p.finished {
+		return
+	}
 	p.current += n
 	now := time.Now()
 	if now.Sub(p.lastRender) >= renderInterval {
@@ -66,11 +71,33 @@ func (p *ProgressBar) Add(n int64) {
 func (p *ProgressBar) Finish() {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	p.render()
-	_, _ = fmt.Fprintln(p.w)
+	if p.finished {
+		return
+	}
+	p.finished = true
+	if p.display != nil {
+		p.display.Close()
+		p.display = nil
+	}
+	_, _ = fmt.Fprintln(p.w, p.line())
 }
 
 func (p *ProgressBar) render() {
+	file, ok := p.w.(*os.File)
+	if !ok || !term.IsTerminal(int(file.Fd())) || os.Getenv("TERM") == "dumb" {
+		return
+	}
+	width, _, _ := term.GetSize(int(file.Fd()))
+	if width <= 0 {
+		width = 80
+	}
+	if p.display == nil {
+		p.display = NewDisplay(p.w, width)
+	}
+	p.display.Update(p.line(), width)
+}
+
+func (p *ProgressBar) line() string {
 	var line string
 	if p.total > 0 {
 		pct := float64(p.current) / float64(p.total)
@@ -92,9 +119,7 @@ func (p *ProgressBar) render() {
 	} else {
 		line = fmt.Sprintf("%s  %s downloaded", p.desc, FormatBytes(p.current))
 	}
-	width := utf8.RuneCountInString(line)
-	_, _ = fmt.Fprintf(p.w, "\r%s%s", line, strings.Repeat(" ", max(0, p.renderedWidth-width)))
-	p.renderedWidth = width
+	return line
 }
 
 // Reader wraps an io.Reader and reports progress on each Read.

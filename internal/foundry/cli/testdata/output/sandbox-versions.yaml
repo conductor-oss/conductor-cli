@@ -1,0 +1,2 @@
+headers: ["VERSION", "ACTIVE", "ARTIFACT", "IMAGE", "CREATED"]
+rows: [["2", "true", "0199a013-0001-7000-8000-000000000004", "registry.example/demo@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "2026-10-01T12:00:00Z"]]

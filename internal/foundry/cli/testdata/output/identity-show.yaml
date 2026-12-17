@@ -1,0 +1,2 @@
+headers: ["SOURCE", "ISSUER", "KEY ID", "SUBJECT", "STATUS", "EXPIRES", "RENEWAL AVAILABLE", "PROBLEM", "KIND", "TENANT", "TENANT ADMIN", "MANAGE FOUNDRY ADMINS", "MANAGE API KEYS", "MANAGE WORKSPACES", "MANAGE PROFILES"]
+rows: [["environment", "-", "-", "app:golden", "valid", "-", "false", "-", "API_KEY", "0001", "false", "false", "false", "false", "false"]]

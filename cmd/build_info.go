@@ -4,7 +4,8 @@ import (
 	"cmp"
 	"fmt"
 	"runtime/debug"
-	"strings"
+
+	"github.com/conductor-oss/conductor-cli/internal/useragent"
 )
 
 func init() {
@@ -20,7 +21,7 @@ type buildMetadata struct {
 
 // userAgent uses the HTTP product/version pattern with a labeled Git revision.
 func userAgent() string {
-	return fmt.Sprintf("conductor-cli/%s (git:%s)", Version, strings.TrimSuffix(Commit, " (modified)"))
+	return useragent.Format(Version, Commit)
 }
 
 func resolveBuildInfo(info *debug.BuildInfo, version, commit, date string) buildMetadata {
@@ -41,10 +42,10 @@ func resolveBuildInfo(info *debug.BuildInfo, version, commit, date string) build
 	}
 	result := buildMetadata{
 		version: cmp.Or(version, moduleVersion, "dev"),
-		commit:  cmp.Or(commit, revision, "none"),
+		commit:  cmp.Or(commit, revision),
 		date:    cmp.Or(date, "unknown"),
 	}
-	if modified && result.commit != "none" {
+	if modified && result.commit != "" {
 		result.commit += " (modified)"
 	}
 	return result

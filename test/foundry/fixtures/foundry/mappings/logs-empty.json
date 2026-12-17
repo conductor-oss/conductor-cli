@@ -1,0 +1,21 @@
+{
+  "request": {
+    "method": "GET",
+    "urlPath": "/api/v1/deployments/0199a013-0001-7000-8000-000000000001/logs",
+    "queryParameters": {
+      "tail": {
+        "equalTo": "0"
+      },
+      "follow": {
+        "equalTo": "false"
+      }
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/x-ndjson"
+    },
+    "body": "\n{\"type\":\"end\"}\n"
+  }
+}

@@ -70,6 +70,11 @@ Before running or changing these suites, read the full
 
 ## CLI help, manuals, and packaging
 
+- Foundry/deployments results and errors default to tables. Exceptions are
+  `conductor deployments logs`, `conductor deployments login`,
+  `conductor deployments sso login`, and the planned `conductor signup`:
+  use plain text by default, with ordinary URLs and no error
+  code or trace ID fields. Explicit structured output flags still take precedence.
 - Keep command `Long` descriptions within 60 words and `Example` within 40 words.
   Put longer explanations in manuals.
 - Handwritten section 1 sources cover only the root and immediate subcommands in
